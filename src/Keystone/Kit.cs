@@ -5,7 +5,7 @@ using System.Reflection;
 using UnityEngine;
 
 #if !DEV
-[assembly: KSPAssembly("Keystone", 0, 12)]
+[assembly: KSPAssembly("Keystone", 0, 13)]
 #endif
 
 namespace Keystone

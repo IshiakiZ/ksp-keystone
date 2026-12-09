@@ -305,14 +305,18 @@ namespace Keystone
         /// </summary>
         internal static string What(string body, string title, string modName, string tag)
         {
-            string b = body ?? "";
-            for (int i = b.IndexOf("<!--", StringComparison.Ordinal); i >= 0; i = b.IndexOf("<!--", i + 4, StringComparison.Ordinal))
+            // (the line must stand alone, and of several the last is taken: notes that tell mod authors how to write one, as
+            // Keystone 0.13.0's do, hold an example in a sentence, which its first cut showed as its own words in session 382;
+            // the real line is put last)
+            string found = null;
+            foreach (string raw in (body ?? "").Split('\n'))
             {
-                int j = b.IndexOf("-->", i + 4, StringComparison.Ordinal);
-                if (j < 0) break;
-                string inside = b.Substring(i + 4, j - i - 4).Trim();
-                if (inside.StartsWith("keystone:", StringComparison.OrdinalIgnoreCase)) return Few(inside.Substring("keystone:".Length));
+                string line = raw.Trim();
+                if (line.Length < 7 || !line.StartsWith("<!--", StringComparison.Ordinal) || !line.EndsWith("-->", StringComparison.Ordinal)) continue;
+                string inside = line.Substring(4, line.Length - 7).Trim();
+                if (inside.StartsWith("keystone:", StringComparison.OrdinalIgnoreCase)) found = inside.Substring("keystone:".Length);
             }
+            if (found != null) return Few(found);
             // (the mod's name only where the title begins with it: "Fixed Scatterer's crash" keeps its words)
             string t = (title ?? "").Trim(), name = (modName ?? "").Trim();
             if (name.Length > 0 && t.StartsWith(name, StringComparison.OrdinalIgnoreCase)) t = t.Substring(name.Length);
