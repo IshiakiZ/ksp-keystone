@@ -3,7 +3,7 @@
 The base that a family of Kerbal Space Program 1 mods stands on, and one window for all of them: every mod installed
 is listed there, with switches and settings for the mods made for it.
 
-![Keystone's window beside a rocket on the pad: the list of mods, then each mod's settings, then what each mod costs](src/Keystone/img/keystone.gif)
+![Keystone's window beside a rocket on the pad: the list of mods, then four mods' settings, what each mod costs, and the feedback page](src/Keystone/img/keystone.gif)
 
 For Kerbal Space Program 1.12.x. It needs no other mod.
 
@@ -16,6 +16,9 @@ Copy the `Keystone` folder from the download into your KSP's `GameData`. One cop
 * **The window** opens from the keystone button on the game's toolbar, or with Alt-K (Option-K on a Mac), in every
   scene. Click a mod for its settings. Its lower right corner makes it wider and its list longer; its place and size are
   kept. A mod whose own code has logged errors says so on its row ("2 errors"), the last one in its hint.
+* **By tag** (0.12.0): if you use CKAN, the list can be shown in CKAN's own categories (graphics,
+  parts, planets and so on), each a heading to open or shut. Type `#` and a tag to find its mods, or click a tag on a
+  mod's page.
 * **Settings are kept** in `GameData/Keystone/PluginData/<mod>.cfg`. Deleting a file there puts that mod back as
   installed. On Keystone's own page every mod's settings can be **kept as a set** under a name and put back later (to
   try a look, or to give one to a friend: the files are in `PluginData/Sets/`).
@@ -27,12 +30,19 @@ Copy the `Keystone` folder from the download into your KSP's `GameData`. One cop
   page; using it keeps your own settings first, as a set.
 * **Keys:** a page with every mod's keys in one list, and any that are the same as another mod's or the game's.
 * **What each mod costs:** a page that times every mod's work (it needs the Harmony mod).
+* **Feedback** (0.12.0): **Send feedback** at the foot of the list, or **Feedback** at the head of a mod's page, writes
+  to the author of these mods: a bug, an idea, what you liked or a question. **Send** puts it in the author's inbox, over
+  HTTPS at batch-ly.com, with the mod and its version, where in the game you are and, if you leave it ticked, your setup
+  (the game's version, system, graphics card, processor, memory and screen, and the mods installed); **What is sent** shows
+  all of it first. Nothing is sent until you press Send; no account, and your internet address is not kept. It can also
+  open as a GitHub issue, or be copied to paste on the forum or Discord.
 * **Newer versions** are looked for on each mod's GitHub page about once a day (a switch turns it off). A mod with a
   newer release gets an **Update** button: it fetches the release, checks it holds only that mod's folders, and puts it
   in (on Windows when you close the game); the old version is kept in `Keystone/Replaced`. Mods installed by CKAN are
-  left to CKAN.
+  left to CKAN. **Update all** (0.12.0), under the head of the list whenever there are such mods,
+  does the same for every one of them, one after another.
 
-![The list in the window: each mod with its state, the switch that looks for newer versions online, and when it last looked](src/Keystone/img/keystone-list.jpg)
+![The list in the window: each mod with its state, the switch that looks for newer versions online, and how far it has got in looking](src/Keystone/img/keystone-list.jpg)
 
 ## For mod authors
 

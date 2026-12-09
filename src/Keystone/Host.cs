@@ -15,7 +15,7 @@ namespace Keystone
     /// itself; for every mod, who made it, its addresses, what it needs and what needs it, and its folders.
     /// </summary>
     [KSPAddon(KSPAddon.Startup.Instantly, true)]
-    public sealed class Host : MonoBehaviour
+    public sealed partial class Host : MonoBehaviour
     {
         public static Host Instance { get; private set; }
 
@@ -41,6 +41,14 @@ namespace Keystone
         Listed wanted; bool going;                       // where a click asked to go: gone to at the start of the next drawing (a page must not change half way through one)
         int filter, filterWanted;                        // 0 every mod, 1 those with settings here, 2 those with a newer version out
         string search = "", searchTyped = "";
+        // (since 0.12.0: the list by CKAN's tags, asked for in Keystone's issue 1) whether the list is
+        // grouped by them, and whether it can be; the headings that are shut; and a heading clicked, shut or opened at the start
+        // of the next drawing
+        bool byTag, byTagWanted, tagsShown;
+        readonly HashSet<string> folded = new HashSet<string>(Listing.MadeOf);
+        string foldWanted;
+        /// <summary>The heading of the mods with no tags, among those that are shut.</summary>
+        const string NoTags = "(none)";
         Rect window = new Rect(-1f, 80f, Width, 0f);
         Vector2 listScroll, pageScroll;
         float listHigh, pageHigh, room = 300f, chrome = 150f, partShown, drawnHigh;
@@ -349,9 +357,17 @@ namespace Keystone
                     Hotkey.Choosing = null;
                     if (GUI.GetNameOfFocusedControl() != SearchName) GUIUtility.keyboardControl = 0;
                 }
-                if (shown != null && shown != CostsPage && shown != KeysPage && !Listing.All.Contains(shown)) shown = Find(shown.Id);
+                if (shown != null && shown != CostsPage && shown != KeysPage && shown != FeedbackPage && !Listing.All.Contains(shown)) shown = Find(shown.Id);
                 filter = filterWanted;
                 search = searchTyped;
+                tagsShown = Listing.HasTags;
+                byTag = byTagWanted && tagsShown;
+                if (foldWanted != null)
+                {
+                    if (!folded.Remove(foldWanted)) folded.Add(foldWanted);
+                    foldWanted = null;
+                    Keep();
+                }
                 // (the page's view changed only between one drawing and the next, as the page itself is)
                 if (viewWanted >= 0) { Kit.AdvancedShown.Value = viewWanted == 1; viewWanted = -1; }
                 float high = Screen.height / UiScale;
@@ -359,7 +375,7 @@ namespace Keystone
             }
             try
             {
-                if (shown == null) List(); else if (shown == CostsPage) Costs(); else if (shown == KeysPage) Keys(); else Page(shown);
+                if (shown == null) List(); else if (shown == CostsPage) Costs(); else if (shown == KeysPage) Keys(); else if (shown == FeedbackPage) FeedbackShown(); else Page(shown);
             }
             catch (ExitGUIException) { throw; }
             catch (Exception ex) { GUILayout.Label(ex.GetType().Name + ": " + ex.Message, Small); }
@@ -400,7 +416,8 @@ namespace Keystone
 
         /// <summary>
         /// (Since 0.9.0.) Where the window is and how large, kept from one game to the next: in Keystone's folder, in a file of its
-        /// own (not among the settings: nothing to set by hand), written when the player lets go of it.
+        /// own (not among the settings: nothing to set by hand), written when the player lets go of it; and whether the list is
+        /// by tag, with the headings that are shut, written as each is clicked.
         /// </summary>
         void Kept(bool read)
         {
@@ -417,6 +434,13 @@ namespace Keystone
                     if (n.TryGetValue("width", ref w)) Width = Mathf.Clamp(w, Narrowest, Widest);
                     if (n.TryGetValue("tall", ref t)) tall = Mathf.Max(0f, t);
                     window.width = Width;
+                    n.TryGetValue("byTag", ref byTagWanted);
+                    string were = "";
+                    if (n.TryGetValue("shut", ref were))
+                    {
+                        folded.Clear();
+                        foreach (string tag in were.Split(',')) if (tag.Trim().Length > 0 && tag.Trim() != "nothing") folded.Add(tag.Trim());
+                    }
                     return;
                 }
                 System.IO.Directory.CreateDirectory(Kit.Folder);
@@ -425,6 +449,9 @@ namespace Keystone
                 o.AddValue("y", window.y.ToString("F0", System.Globalization.CultureInfo.InvariantCulture));
                 o.AddValue("width", Width.ToString("F0", System.Globalization.CultureInfo.InvariantCulture));
                 o.AddValue("tall", tall.ToString("F0", System.Globalization.CultureInfo.InvariantCulture));
+                o.AddValue("byTag", byTagWanted);
+                var shut = new List<string>(folded);
+                o.AddValue("shut", shut.Count > 0 ? string.Join(",", shut.ToArray()) : "nothing");
                 o.Save(path);
             }
             catch (Exception ex) { Kit.Log("Keystone", "could not " + (read ? "read" : "keep") + " where the window is: " + ex.Message); }
@@ -482,13 +509,25 @@ namespace Keystone
             if (SettingsMatching(one, words).Count > 0) return true;
             foreach (string word in words.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
             {
+                // ("#" and a tag, or the beginning of one: a mod with that tag, whatever else it says of itself)
                 bool found = false;
+                if (word[0] == '#')
+                {
+                    foreach (string tag in one.Tags) if (Asked(word, tag)) found = true;
+                    if (!found) return false;
+                    continue;
+                }
                 foreach (string text in new[] { one.Name, one.Author, one.About, one.Id, string.Join(" ", one.Folders.ToArray()) })
                     if (text != null && text.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0) found = true;
+                foreach (string tag in one.Tags)
+                    if (tag.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0 || Listing.TagName(tag).IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0) found = true;
                 if (!found) return false;
             }
             return true;
         }
+
+        /// <summary>Whether a word of the search that begins with "#" asks for a tag: its beginning, as it is typed.</summary>
+        static bool Asked(string word, string tag) => tag.StartsWith(word.Substring(1), StringComparison.OrdinalIgnoreCase);
 
         /// <summary>
         /// The settings of a mod (of Keystone's, or Keystone's own) whose name, or whose words when pointed at, have every word
@@ -534,15 +573,28 @@ namespace Keystone
             GUILayout.Space(4f);
             if (GUILayout.Button(new GUIContent("Keys", "Every key of every mod in one list: what each does, and where one is also another mod's or the game's own."), GUILayout.Width(Wide("Keys")))) Go(KeysPage);
             GUILayout.EndHorizontal();
-            GUILayout.Label("<size=11><color=#9a9a9a>" + Listing.Game + "</color></size>", Rich);
+            // (the switch for the list by tag beside the game's line, not among the filters: with "Newer" the first line has no room
+            // for it in the narrowest window)
+            if (tagsShown)
+            {
+                GUILayout.BeginHorizontal();
+                GUILayout.Label("<size=11><color=#9a9a9a>" + Listing.Game + "</color></size>", Rich, GUILayout.ExpandWidth(true));
+                bool asked = GUILayout.Toggle(byTag, new GUIContent("By tag", "The mods under what CKAN says each is about: graphics, parts, physics and so on. A mod with several tags is under each of them. To search for one, type # and its name: #graphics"), GUI.skin.button, GUILayout.Width(Wide("By tag")));
+                if (asked != byTag) { byTagWanted = asked; Keep(); }
+                GUILayout.EndHorizontal();
+            }
+            else GUILayout.Label("<size=11><color=#9a9a9a>" + Listing.Game + "</color></size>", Rich);
+            UpdateAll(all);
 
             List<Listed> showing = Showing();
             if (Event.current.type == EventType.Layout) listScrolls = listHigh > room + 1f;
             if (listScrolls) listScroll = GUILayout.BeginScrollView(listScroll, false, true, GUIStyle.none, GUI.skin.verticalScrollbar, GUILayout.Height(room));
             GUILayout.BeginVertical();
+            if (byTag) ByTag(showing);
             bool ours = false, theirs = false;
             foreach (Listed one in showing)
             {
+                if (byTag) break;
                 bool mine = one.ModName != null || one.Base;
                 if (mine && !ours) { ours = true; Heading("With settings here", "Keystone's mods: the switch is each mod's own, as on its page. Click a mod for its settings."); }
                 if (!mine && !theirs) { theirs = true; if (ours) GUILayout.Space(6f); Heading("Every other mod installed", "As each describes itself: in what CKAN recorded when it installed it, in its .version file, and in its libraries. Click one for more."); }
@@ -556,7 +608,131 @@ namespace Keystone
             OnlineLine();
         }
 
+        /// <summary>
+        /// The mods under CKAN's tags: those that say what a mod is about, by name; then those that say what it is made of, which
+        /// most mods have; then the mods with none. Each heading opens and shuts, and says how many are under it. A mod with
+        /// several tags is under each. Where a tag is searched for ("#graphics"), its heading alone, open.
+        /// </summary>
+        void ByTag(List<Listed> showing)
+        {
+            var asked = new List<string>();
+            foreach (string word in search.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)) if (word[0] == '#' && word.Length > 1) asked.Add(word);
+            var tags = new List<string>();
+            int none = 0;
+            foreach (Listed one in showing)
+            {
+                if (one.Tags.Count == 0) none++;
+                foreach (string tag in one.Tags)
+                    if (!tags.Contains(tag) && (asked.Count == 0 || asked.Exists(word => Asked(word, tag)))) tags.Add(tag);
+            }
+            tags.Sort((a, b) =>
+            {
+                int made = (Array.IndexOf(Listing.MadeOf, a) >= 0 ? 1 : 0) - (Array.IndexOf(Listing.MadeOf, b) >= 0 ? 1 : 0);
+                return made != 0 ? made : string.Compare(Listing.TagName(a), Listing.TagName(b), StringComparison.OrdinalIgnoreCase);
+            });
+            foreach (string tag in tags)
+            {
+                int under = 0;
+                foreach (Listed one in showing) if (one.Tags.Contains(tag)) under++;
+                string means = Listing.TagMeans(tag);
+                bool open = asked.Count > 0 || !folded.Contains(tag);
+                if (TagHeading(Listing.TagName(tag), under, open, (means.Length > 0 ? char.ToUpperInvariant(means[0]) + means.Substring(1) + ". " : "") + "CKAN's tag for it is " + tag + ".") && asked.Count == 0) foldWanted = tag;
+                if (open) foreach (Listed one in showing) if (one.Tags.Contains(tag)) RowFor(one);
+            }
+            if (none > 0)
+            {
+                bool open = !folded.Contains(NoTags);
+                if (TagHeading("No tags", none, open, "Not installed by CKAN, or given no tags there.")) foldWanted = NoTags;
+                if (open) foreach (Listed one in showing) if (one.Tags.Count == 0) RowFor(one);
+            }
+        }
+
+        /// <summary>A tag's heading: whether it is open, its name, and how many mods are under it. True: clicked.</summary>
+        static bool TagHeading(string name, int under, bool open, string hint)
+        {
+            return GUILayout.Button(new GUIContent(" <b>" + Safe(name) + "</b>  <color=#9a9a9a>" + under + "</color>", FoldMark(open), hint + (open ? " Click to shut it." : " Click to open it.")), Fold, GUILayout.ExpandWidth(true));
+        }
+
+        static GUIStyle fold;
+        static GUIStyle Fold
+        {
+            get
+            {
+                if (fold == null)
+                {
+                    fold = new GUIStyle(GUI.skin.label) { richText = true, wordWrap = false, alignment = TextAnchor.MiddleLeft, imagePosition = ImagePosition.ImageLeft };
+                    fold.padding = new RectOffset(5, 4, 4, 3);
+                    fold.margin = new RectOffset(2, 2, 4, 1);
+                    fold.border = new RectOffset(0, 0, 0, 0);
+                    fold.hover.background = Flat(0.25f, 0.6f); fold.active.background = Flat(0.32f, 0.7f);
+                    fold.hover.textColor = fold.active.textColor = fold.normal.textColor = Color.white;
+                }
+                return fold;
+            }
+        }
+
+        static Texture2D foldShut, foldOpen;
+        /// <summary>The mark by a heading: a small triangle pointing down where it is open, to the right where it is shut.</summary>
+        static Texture2D FoldMark(bool open)
+        {
+            Texture2D made = open ? foldOpen : foldShut;
+            if (made != null) return made;
+            const int S = 11, Fine = 4;
+            made = new Texture2D(S, S, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave, filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[S * S];
+            for (int y = 0; y < S; y++)
+                for (int x = 0; x < S; x++)
+                {
+                    // (how much of the point is inside, from sixteen places in it: y counts up from the bottom in a texture)
+                    int inside = 0;
+                    for (int k = 0; k < Fine * Fine; k++)
+                    {
+                        float a = (x + (k % Fine + 0.5f) / Fine) / S, b = (y + (k / Fine + 0.5f) / Fine) / S;
+                        // (along the way it points, and across that from its middle)
+                        float along = open ? 1f - b : a, across = Mathf.Abs((open ? a : b) - 0.5f);
+                        if (along > 0.2f && along < 0.85f && across < (0.85f - along) / 0.65f * 0.45f) inside++;
+                    }
+                    px[y * S + x] = new Color32(190, 198, 208, (byte)(255 * inside / (Fine * Fine)));
+                }
+            made.SetPixels32(px);
+            made.Apply();
+            if (open) foldOpen = made; else foldShut = made;
+            return made;
+        }
+
         bool newerShown;
+
+        // (since 0.12.0: the owner, "also add an update all button to keystone")
+        int updatable;
+        bool allButton, allWords;
+
+        /// <summary>
+        /// Under the head of the list, where there is a mod with a newer version that Keystone can put in (Updater.CanUpdate): a
+        /// button that brings every one of them up to it, one after another, as each one's own button on its page would
+        /// (Updater.BeginAll), and what it said of them. Whether the button and its words are there is settled in the frame's
+        /// layout, the same in its every event, as the filters are.
+        /// </summary>
+        void UpdateAll(IList<Listed> all)
+        {
+            if (Event.current.type == EventType.Layout)
+            {
+                if (!Updater.AllBusy) updatable = Updater.Updatable(all).Count;
+                allButton = updatable > 0 || Updater.AllBusy;
+                allWords = Updater.AllSaid.Length > 0;
+            }
+            if (allButton)
+            {
+                string label = Updater.AllBusy ? "Updating..." : "Update all (" + updatable + ")";
+                GUILayout.BeginHorizontal();
+                GUI.enabled = !Updater.Busy;
+                if (GUILayout.Button(new GUIContent(label, "Brings every mod with a newer version up to it, one after another, as each one's own button on its page does: its newest release fetched from its GitHub page, checked to hold only its own folders, and put in their place (on Windows, when you close the game). The old versions are kept in Keystone/Replaced. A mod CKAN installed is left to CKAN."), GUILayout.Width(Wide(label))) && !Updater.Busy)
+                    Updater.BeginAll(this, all);
+                GUI.enabled = true;
+                GUILayout.FlexibleSpace();
+                GUILayout.EndHorizontal();
+            }
+            if (allWords) GUILayout.Label(Safe(Updater.AllSaid), Small);
+        }
 
         /// <summary>A button just wide enough for its words.</summary>
         static float Wide(string words) => Mathf.Ceil(GUI.skin.button.CalcSize(new GUIContent(words)).x) + 6f;
@@ -598,7 +774,7 @@ namespace Keystone
             if (clicked) Go(one);
         }
 
-        static string Safe(string text) => (text ?? "").Replace("<", "< ");
+        internal static string Safe(string text) => (text ?? "").Replace("<", "< ");
 
         static string RowText(Listed one, Mod mod, Toggle on)
         {
@@ -690,6 +866,8 @@ namespace Keystone
         {
             GUILayout.BeginHorizontal();
             if (GUILayout.Button(new GUIContent("What each mod costs", "How much of each frame every mod takes, and what each loaded from its folder."), GUILayout.Width(160f))) Go(CostsPage);
+            // (since 0.12.0: a bug, an idea or a word of thanks, to the author's inbox)
+            if (GUILayout.Button(new GUIContent("Send feedback", "Write to the author of Keystone's mods: a bug, an idea, what you liked or a question. It goes to the author's inbox."), GUILayout.Width(Wide("Send feedback")))) FeedbackOn(null);
             IMeter meter = Meter.Best;
             if (meter != null && meter.Running)
             {
@@ -883,6 +1061,8 @@ namespace Keystone
             GUILayout.Space(6f);
             // (a long name goes onto a second line rather than pushing the buttons out of the window)
             GUILayout.Label("<b>" + Safe(one.Name) + "</b>  <size=11><color=#a0a0a0>" + Safe(one.Version) + "</color></size>", Title, GUILayout.ExpandWidth(true));
+            // (since 0.12.0: for Keystone's own mods, which have one author, a message to that author about this one)
+            if (mod != null && GUILayout.Button(new GUIContent("Feedback", "Write to the author about " + one.Name + ": a bug, an idea, what you liked or a question."), GUILayout.Width(Wide("Feedback")))) FeedbackOn(mod);
             if (order.Count > 1)
             {
                 if (GUILayout.Button(new GUIContent("<", "The mod before this one in the list."), GUILayout.Width(26f))) Go(order[at <= 0 ? order.Count - 1 : at - 1]);
@@ -1010,6 +1190,21 @@ namespace Keystone
             string where = one.Folders.Count > 0 && (one.Folders.Count > 1 || one.Folders[0].Length > 0) ? "In GameData/" + Safe(string.Join(", GameData/", one.Folders.ToArray())) + ". " : "";
             string libraries = one.Libraries.Count > 0 ? "Libraries: " + Safe(string.Join(", ", one.Libraries.ToArray())) + "." : "";
             if (how.Length + where.Length + libraries.Length > 0) GUILayout.Label("<color=#a8a8a8>" + where + libraries + (how.Length > 0 ? " " + how : "") + "</color>", Small);
+
+            // Its tags, each a button that shows every mod with it.
+            if (one.Tags.Count > 0)
+            {
+                var tagged = new GUIContent[one.Tags.Count];
+                for (int n = 0; n < tagged.Length; n++)
+                {
+                    string tag = one.Tags[n], means = Listing.TagMeans(tag);
+                    int with = 0;
+                    foreach (Listed other in Listing.All) if (other.Tags.Contains(tag)) with++;
+                    tagged[n] = new GUIContent(Listing.TagName(tag) + " (" + with + ")", "Shows the mods with CKAN's tag " + tag + (means.Length > 0 ? ": " + means : "") + ".");
+                }
+                int clicked = GUILayout.SelectionGrid(-1, tagged, Mathf.Min(tagged.Length, 4), Link);
+                if (clicked >= 0 && clicked < one.Tags.Count) { searchTyped = "#" + one.Tags[clicked]; filterWanted = 0; Go(null); }
+            }
 
             // What was learnt online, if the player allows looking.
             if (one.LatestAt != default(DateTime))
@@ -1169,14 +1364,18 @@ namespace Keystone
             return name + " is " + (on.Value ? "on" : "off");
         }
 
-        /// <summary>For the development build: the list's filter (all, settings, newer) and search ("filter|search").</summary>
+        /// <summary>For the development build: the list's filter (all, settings, newer) and search, whether it is by tag ("tag" or
+        /// "plain"), and a heading to shut or open ("filter|search|tag|graphics"). Says how each stands.</summary>
         public static string Filter(string what)
         {
             if (Instance == null) return "not running";
             string[] parts = (what ?? "").Split('|');
             Instance.filterWanted = parts[0] == "settings" ? 1 : parts[0] == "newer" ? 2 : 0;
             Instance.searchTyped = parts.Length > 1 ? parts[1] : "";
-            return "filter " + Instance.filterWanted + ", search '" + Instance.searchTyped + "'";
+            if (parts.Length > 2 && parts[2].Length > 0) { Instance.byTagWanted = parts[2] == "tag"; Instance.Keep(); }
+            if (parts.Length > 3 && parts[3].Length > 0) Instance.foldWanted = parts[3];
+            return "filter " + Instance.filterWanted + ", search '" + Instance.searchTyped + "', " + (Instance.byTagWanted ? "by tag" : "plain") + (Listing.HasTags ? "" : " (no tags to show it by)")
+                + ", shut: " + string.Join(", ", new List<string>(Instance.folded).ToArray()) + (Instance.foldWanted != null ? "; clicked: " + Instance.foldWanted : "");
         }
 
         /// <summary>For the development build: leave mods out of the list by name ("a|b|c"; nothing: every one listed again), for a picture
@@ -1233,6 +1432,7 @@ namespace Keystone
                 if (one.Base) s.Append(" (Keystone)");
                 if (one.Library) s.Append(" library");
                 if (one.ByCkan) s.Append(one.AsDependency ? " ckan-dependency" : " ckan");
+                if (one.Tags.Count > 0) s.Append(" tags: ").Append(string.Join(",", one.Tags.ToArray()));
                 if (one.Note.Length > 0) s.Append(" note: ").Append(one.Note);
                 if (one.Author.Length > 0) s.Append(" by ").Append(one.Author);
                 s.Append(" folders: ").Append(string.Join(",", one.Folders.ToArray())).Append(" libs: ").Append(string.Join(",", one.Libraries.ToArray()));

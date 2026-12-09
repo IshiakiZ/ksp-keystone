@@ -36,14 +36,21 @@ namespace Keystone
         static readonly Dictionary<string, string> said = new Dictionary<string, string>();
         static readonly HashSet<string> done = new HashSet<string>();      // (brought up to date this session: the button is not shown again)
         static readonly List<string[]> waiting = new List<string[]>();     // (Windows: {staged folder, its place in GameData, where the old goes}) to be put in when the game has closed
-        static bool busy;
+        static bool busy, allBusy;
+        static string allSaid = "";
 
         static string Root => Path.GetFullPath(KSPUtil.ApplicationRootPath);
         static string Updates => Path.Combine(Path.Combine(Root, "Keystone"), "Updates");
         static string Replaced => Path.Combine(Path.Combine(Root, "Keystone"), "Replaced");
 
-        /// <summary>Whether it is busy with a mod just now.</summary>
-        public static bool Busy => busy;
+        /// <summary>Whether it is busy with a mod just now (or with every mod, one after another: BeginAll).</summary>
+        public static bool Busy => busy || allBusy;
+
+        /// <summary>Whether it is bringing every mod it can up to date, one after another, just now.</summary>
+        public static bool AllBusy => allBusy;
+
+        /// <summary>What it last said of bringing every mod up to date ("" if that was not asked for).</summary>
+        public static string AllSaid => allSaid;
 
         /// <summary>What it last said about a mod ("" if nothing).</summary>
         public static string Said(Listed one) => one != null && said.TryGetValue(one.Id, out string words) ? words : "";
@@ -83,8 +90,56 @@ namespace Keystone
         /// <summary>The player pressed the button: fetch, read through, unpack, and put in (or, on Windows, ready to be put in when the game closes).</summary>
         public static void Begin(MonoBehaviour host, Listed one)
         {
-            if (busy || host == null || !CanUpdate(one, out string _)) return;
+            if (Busy || host == null || !CanUpdate(one, out string _)) return;
             host.StartCoroutine(Run(one));
+        }
+
+        /// <summary>Of the mods listed, those that could be brought up to their newest releases from here (CanUpdate).</summary>
+        public static List<Listed> Updatable(IList<Listed> all)
+        {
+            var list = new List<Listed>();
+            if (all != null) foreach (Listed one in all) if (CanUpdate(one, out string _)) list.Add(one);
+            return list;
+        }
+
+        /// <summary>
+        /// (Since 0.12.0: the owner, "also add an update all button to keystone".) The player pressed
+        /// "Update all": every mod that can be brought up to its newest release, one after another, each as its own button on
+        /// its page would (Run: fetched, read through, unpacked outside GameData, put in or left waiting for the game to close).
+        /// One that fails is left as it was and the rest go on.
+        /// </summary>
+        public static void BeginAll(MonoBehaviour host, IList<Listed> all)
+        {
+            if (Busy || host == null) return;
+            List<Listed> ones = Updatable(all);
+            if (ones.Count == 0) return;
+            host.StartCoroutine(RunAll(host, ones));
+        }
+
+        static IEnumerator RunAll(MonoBehaviour host, List<Listed> ones)
+        {
+            allBusy = true;
+            var put = new List<string>();
+            var failed = new List<string>();
+            for (int n = 0; n < ones.Count; n++)
+            {
+                Listed one = ones[n];
+                // (each looked at again as its turn comes: one the player brought up to date by its own button meanwhile is done)
+                if (!CanUpdate(one, out string _)) continue;
+                allSaid = "Updating " + (n + 1) + " of " + ones.Count + ": " + one.Name + "...";
+                yield return host.StartCoroutine(Run(one));
+                if (done.Contains(one.Id)) put.Add(one.Name + " " + one.Latest);
+                else failed.Add(one.Name + ": " + Said(one));
+            }
+            bool windows = Application.platform == RuntimePlatform.WindowsPlayer;
+            var s = new StringBuilder();
+            if (put.Count > 0)
+                s.Append(put.Count == 1 ? "1 mod" : put.Count + " mods").Append(windows ? " ready: put in when you close the game" : " put in").Append(", used from the next start (")
+                 .Append(string.Join(", ", put.ToArray())).Append("; the old versions are kept in Keystone/Replaced).");
+            if (failed.Count > 0) s.Append(s.Length > 0 ? " " : "").Append("Not brought up to date: ").Append(string.Join("; ", failed.ToArray())).Append(".");
+            allSaid = s.Length > 0 ? s.ToString() : "Nothing was left to bring up to date.";
+            Kit.Log("Keystone", "update all: " + allSaid);
+            allBusy = false;
         }
 
         static IEnumerator Run(Listed one)
@@ -269,6 +324,45 @@ namespace Keystone
         {
             foreach (Listed l in Listing.All) if (l.Folders.Contains(folder)) return l.Name + ": " + Said(l) + (busy ? " (busy)" : "");
             return "no such mod";
+        }
+
+        /// <summary>
+        /// (Development build: "Update all" tried with zips on this computer standing for the newest releases: "Folder fileOfZip
+        /// version | Folder fileOfZip version | ...". Each mod is set up as Try sets one up, and then every one that can be is brought
+        /// up to date as the button does.) "said": what it says of them.
+        /// </summary>
+        public static string TryAll(string words)
+        {
+            string all = (words ?? "").Trim();
+            if (all == "said") return (allBusy ? "(busy) " : "") + allSaid;
+            // ("set ...": the mods set up only, for the button to be seen before it is pressed; "begin": then as the button does)
+            if (all == "begin") { BeginAll(Host.Instance, Listing.All); return allBusy ? "begun" : "not begun"; }
+            bool only = all.StartsWith("set ");
+            if (only) all = all.Substring(4).Trim();
+            var set = new List<string>();
+            foreach (string part in all.Split('|'))
+            {
+                string p = part.Trim();
+                int first = p.IndexOf(' '), last = p.LastIndexOf(' ');
+                if (first < 0 || last <= first) return "give: the mod's folder, the zip's full path, the version it stands for, | between mods";
+                string folder = p.Substring(0, first), zip = p.Substring(first + 1, last - first - 1).Trim(), version = p.Substring(last + 1);
+                Listed one = null;
+                foreach (Listed l in Listing.All) if (l.Folders.Contains(folder)) one = l;
+                if (one == null) return "no mod in GameData/" + folder;
+                one.LatestZip = new Uri(zip).AbsoluteUri; one.LatestZipBytes = File.Exists(zip) ? new FileInfo(zip).Length : 0; one.Latest = version; one.LatestAt = DateTime.UtcNow; one.LatestFrom = "a test";
+                set.Add(one.Name + (CanUpdate(one, out string why) ? "" : " (cannot: " + why + ")"));
+            }
+            int can = Updatable(Listing.All).Count;
+            if (!only) BeginAll(Host.Instance, Listing.All);
+            return "set up: " + string.Join(", ", set.ToArray()) + "; " + can + " to update" + (only ? ", the button left to be pressed" : allBusy ? ", begun" : ", not begun");
+        }
+
+        /// <summary>(Development build: what waits to be put in when the game closes forgotten, so that a test leaves GameData as it was. The unpacked folders stay in Keystone/Updates.)</summary>
+        public static string Forget()
+        {
+            int n;
+            lock (waiting) { n = waiting.Count; waiting.Clear(); }
+            return n + " folders no longer waiting; unpacked in " + Updates;
         }
 #endif
     }

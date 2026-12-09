@@ -57,6 +57,83 @@ namespace KeystoneTUFX
         static bool creasesAsBefore;
         /// <summary>(Development build: the creases darkened as before 2026-10-31, the better kind wherever there is a compute shader, and back: for pictures of before and after.)</summary>
         public static string CreasesAsBefore() { creasesAsBefore = !creasesAsBefore; return creasesAsBefore ? "the creases as before 2026-10-31" : "the creases by the kind for this game's cameras"; }
+
+        /// <summary>(Development build, 2026-11-20: every post-processing volume there is and every camera's layer, with their glow; every
+        /// camera's parts and the command buffers it draws, the fog, the ambient light and the sun; and with words given, the mods' statics
+        /// whose types have them in their names: written to the log, for telling apart films whose look differs for no reason in them. It
+        /// found the wet lens of 2026-11-20, see Wet.Forget.)</summary>
+        public static string Volumes(string which)
+        {
+            var say = new System.Text.StringBuilder("frame " + Time.frameCount + ":");
+            foreach (PostProcessVolume v in Object.FindObjectsOfType<PostProcessVolume>())
+            {
+                say.Append("\n  volume '").Append(v.gameObject.name).Append("' priority ").Append(v.priority).Append(" weight ").Append(v.weight)
+                   .Append(v.isGlobal ? " global" : " local").Append(v.enabled ? "" : " (off)").Append(" layer ").Append(v.gameObject.layer);
+                PostProcessProfile p = v.HasInstantiatedProfile() ? v.profile : v.sharedProfile;
+                if (p == null) { say.Append(", no profile"); continue; }
+                if (p.TryGetSettings(out Bloom b))
+                    say.Append(", glow ").Append(b.enabled.value ? "on" : "off").Append(b.active ? "" : " (inactive)").Append(" intensity ").Append(b.intensity.overrideState ? b.intensity.value.ToString("F2") : "-")
+                       .Append(" threshold ").Append(b.threshold.overrideState ? b.threshold.value.ToString("F3") : "-").Append(" knee ").Append(b.softKnee.overrideState ? b.softKnee.value.ToString("F2") : "-")
+                       .Append(" diffusion ").Append(b.diffusion.overrideState ? b.diffusion.value.ToString("F1") : "-");
+                if (p.TryGetSettings(out ColorGrading g))
+                    say.Append(", grading ").Append(g.enabled.value ? "on" : "off").Append(" exposure ").Append(g.postExposure.overrideState ? g.postExposure.value.ToString("F2") : "-");
+            }
+            foreach (PostProcessLayer l in Object.FindObjectsOfType<PostProcessLayer>())
+                say.Append("\n  layer on '").Append(l.gameObject.name).Append("'").Append(l.enabled ? "" : " (off)").Append(" looks at ").Append(l.volumeLayer.value).Append(", smoothing ").Append(l.antialiasingMode);
+            foreach (Camera c in Camera.allCameras)
+            {
+                say.Append("\n  camera '").Append(c.name).Append("' depth ").Append(c.depth).Append(c.allowHDR ? " HDR" : " not HDR").Append(c.allowMSAA ? " MSAA" : "").Append(c.targetTexture != null ? " into " + c.targetTexture.format : "").Append(":");
+                foreach (Behaviour b in c.GetComponents<Behaviour>()) say.Append(' ').Append(b.GetType().Name).Append(b.enabled ? "" : "(off)");
+                foreach (CameraEvent e in System.Enum.GetValues(typeof(CameraEvent)))
+                {
+                    CommandBuffer[] bufs = c.GetCommandBuffers(e);
+                    if (bufs.Length == 0) continue;
+                    say.Append("\n    at ").Append(e).Append(":");
+                    foreach (CommandBuffer cb in bufs) say.Append(" [").Append(cb.name).Append(", ").Append(cb.sizeInBytes).Append(" bytes]");
+                }
+            }
+            say.Append("\n  fog ").Append(RenderSettings.fog).Append(' ').Append(RenderSettings.fogMode).Append(" density ").Append(RenderSettings.fogDensity.ToString("G4"))
+               .Append(" colour ").Append(RenderSettings.fogColor).Append("; ambient ").Append(RenderSettings.ambientMode).Append(' ').Append(RenderSettings.ambientLight).Append(" x").Append(RenderSettings.ambientIntensity.ToString("F3"));
+            foreach (Light l in Object.FindObjectsOfType<Light>())
+                if (l.type == LightType.Directional) say.Append("\n  light '").Append(l.name).Append("'").Append(l.enabled ? "" : " (off)").Append(" intensity ").Append(l.intensity.ToString("F3")).Append(" colour ").Append(l.color).Append(" shadows ").Append(l.shadows);
+            // (with words given, every mod's remembered state whose type's name has them in it ("NaturalWeather.Wet"; "." for all),
+            // as it is in each loaded copy: the statics that are numbers, words, switches or Unity's things, so that two films can
+            // be set line by line against each other. All of them are some 29,000 lines.)
+            string only = (which ?? "").Trim();
+            foreach (System.Reflection.Assembly asm in only.Length == 0 ? new System.Reflection.Assembly[0] : System.AppDomain.CurrentDomain.GetAssemblies())
+            {
+                string an = asm.GetName().Name;
+                if (!(an.StartsWith("AIBridge") || an.StartsWith("Natural") || an.StartsWith("Keystone") || an.StartsWith("Volumetric") || an.StartsWith("Smooth") || an.StartsWith("Cinema") || an.StartsWith("Engine"))) continue;
+                System.Type[] types;
+                try { types = asm.GetTypes(); } catch (System.Reflection.ReflectionTypeLoadException ex) { types = System.Array.FindAll(ex.Types, t => t != null); }
+                foreach (System.Type t in types)
+                {
+                    if (t.Namespace == null || t.Namespace.StartsWith("AIBridge") || t.ContainsGenericParameters || (only != "." && t.FullName.IndexOf(only, System.StringComparison.Ordinal) < 0)) continue;
+                    System.Reflection.FieldInfo[] fields;
+                    try { fields = t.GetFields(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly); }
+                    catch (System.Exception) { continue; }
+                    foreach (System.Reflection.FieldInfo f in fields)
+                    {
+                        if (f.IsLiteral) continue;
+                        System.Type ft = f.FieldType;
+                        string v;
+                        try
+                        {
+                            object o = f.GetValue(null);
+                            if (ft == typeof(float) || ft == typeof(int) || ft == typeof(bool) || ft == typeof(double) || ft == typeof(string) || ft.IsEnum) v = o == null ? "null" : o.ToString();
+                            else if (typeof(Object).IsAssignableFrom(ft)) v = ReferenceEquals(o, null) ? "null" : (Object)o == null ? "DESTROYED" : "'" + ((Object)o).name + "'";
+                            else continue;
+                        }
+                        catch (System.Exception) { continue; }
+                        v = v.Replace("\n", " / ");
+                        if (v.Length > 160) v = v.Substring(0, 160) + "...";
+                        say.Append("\n  static ").Append(an).Append('#').Append(asm.GetHashCode() % 1000).Append(' ').Append(t.FullName).Append('.').Append(f.Name).Append(" = ").Append(v);
+                    }
+                }
+            }
+            Debug.Log("[KeystoneTUFX] (dev) " + say);
+            return say.ToString();
+        }
 #endif
 
         // (The better kind of the darkening of creases needs a compute shader, which the game's OpenGL on a Mac has not got. And it

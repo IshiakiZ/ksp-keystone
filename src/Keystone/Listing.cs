@@ -28,6 +28,9 @@ namespace Keystone
         public bool Library;
         /// <summary>Installed by CKAN, and (AsDependency) only because another mod needed it.</summary>
         public bool ByCkan, AsDependency;
+        /// <summary>What CKAN says the mod is about and made of, in its own words ("graphics", "planet-pack", "plugin"): what it wrote
+        /// down when it installed the mod, and for Keystone's own mods, installed some other way, what they say of themselves there.</summary>
+        public readonly List<string> Tags = new List<string>();
         /// <summary>Something wrong, or worth saying: "its library did not load", "configs only".</summary>
         public string Note = "";
         /// <summary>The versions of the game it says it is made for (either may be empty).</summary>
@@ -283,6 +286,102 @@ namespace Keystone
             return parts[0] + "/" + name;
         }
 
+        static void Tagged(Listed one, string tag)
+        {
+            tag = tag.Trim().ToLowerInvariant();
+            if (tag.Length > 0 && !one.Tags.Contains(tag)) one.Tags.Add(tag);
+        }
+
+        /// <summary>
+        /// CKAN's tags as the window says them: each its word in CKAN, its name here, and what it means (after CKAN's own page of
+        /// them, https://github.com/KSP-CKAN/CKAN/wiki/Suggested-Tags). A mod may have any word at all for a tag; one that is not
+        /// here is shown as it is written, its hyphens as spaces.
+        /// </summary>
+        static readonly string[][] TagWords =
+        {
+            new[] { "agency", "Agencies", "agencies that offer contracts" },
+            new[] { "buildings", "Buildings", "buildings and other things that stand on the ground" },
+            new[] { "career", "Career", "more for a career, contracts most of all" },
+            new[] { "combat", "Combat", "weapons, armour and fighting" },
+            new[] { "comms", "Communications", "how craft keep in touch with each other and with home" },
+            new[] { "control", "Control", "other ways to fly a craft: autopilots, programs" },
+            new[] { "convenience", "Convenience", "something the game has you do, made easier" },
+            new[] { "crewed", "Crewed", "more for a crew: life support, stations, colonies" },
+            new[] { "editor", "Editors", "the buildings where craft are built" },
+            new[] { "first-person", "First person", "the view from inside: cockpits, helmets and what is in them" },
+            new[] { "flags", "Flags", "flags to fly" },
+            new[] { "graphics", "Graphics", "how the game looks" },
+            new[] { "information", "Information", "more told about craft, orbits and worlds" },
+            new[] { "parts", "Parts", "parts to build with" },
+            new[] { "physics", "Physics", "how things move, heat, bend and break" },
+            new[] { "planet-pack", "Planets", "worlds and their orbits, new or changed" },
+            new[] { "resources", "Resources", "mining, making and using up what craft run on" },
+            new[] { "science", "Science", "new ways to gather science or to use it" },
+            new[] { "sound", "Sound", "music and sounds" },
+            new[] { "stock-inventory", "Inventories", "the game's own inventories" },
+            new[] { "suits", "Suits", "suits for the crew" },
+            new[] { "tech-tree", "Tech tree", "the tree of technologies" },
+            new[] { "uncrewed", "Uncrewed", "flying with nobody aboard" },
+            new[] { "app", "Apps beside the game", "a program or a page that runs outside the game" },
+            new[] { "config", "Configs", "settings for the game or for other mods (what a mod is made of, not what it is about)" },
+            new[] { "library", "Libraries", "what other mods stand on, and nothing in itself (what a mod is made of, not what it is about)" },
+            new[] { "plugin", "Plugins", "code of its own, a DLL (what a mod is made of, not what it is about)" },
+        };
+        /// <summary>The tags that say what a mod is made of, not what it is about: most mods have one, so as headings they come last, and shut.</summary>
+        public static readonly string[] MadeOf = { "app", "config", "library", "plugin" };
+
+        /// <summary>A tag's name for the window ("planet-pack": "Planets").</summary>
+        public static string TagName(string tag)
+        {
+            foreach (string[] words in TagWords) if (words[0] == tag) return words[1];
+            string plain = tag.Replace('-', ' ').Replace('_', ' ').Trim();
+            return plain.Length > 0 ? char.ToUpperInvariant(plain[0]) + plain.Substring(1) : tag;
+        }
+
+        /// <summary>What a tag means, in a few words (nothing, for one that is not among CKAN's own).</summary>
+        public static string TagMeans(string tag)
+        {
+            foreach (string[] words in TagWords) if (words[0] == tag) return words[2];
+            return "";
+        }
+
+        /// <summary>Whether CKAN has installed a mod with tags: the list can then be shown by them.</summary>
+        public static bool HasTags
+        {
+            get
+            {
+                foreach (Listed one in All) if (one.ByCkan && one.Tags.Count > 0) return true;
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Keystone's own mods' tags, by folder, for one that CKAN did not install where it has installed others: the same as in
+        /// its file in ckan/ (a check of the two is tools/ckan_tags.py).
+        /// </summary>
+        static readonly Dictionary<string, string> OurTags = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "AnimeLook", "plugin graphics" },
+            { "CineCamera", "plugin graphics" },
+            { "EngineFlames", "plugin graphics" },
+            { "FarGround", "plugin graphics" },
+            { "Fragmentation", "plugin physics graphics" },
+            { "KerbalSkins", "plugin graphics crewed" },
+            { "Keystone", "plugin library" },
+            { "NaturalLight", "plugin graphics" },
+            { "NaturalOcean", "plugin graphics" },
+            { "NaturalWeather", "plugin graphics physics" },
+            { "OnFoot", "plugin editor convenience" },
+            { "PhotoStudio", "plugin graphics editor" },
+            { "RealWorlds", "planet-pack config plugin" },
+            { "RocketSmoke", "plugin graphics" },
+            { "SmoothPortraits", "plugin graphics crewed" },
+            { "SmoothRunning", "plugin convenience" },
+            { "SteadyCamera", "plugin convenience" },
+            { "VolumetricExplosions", "plugin graphics" },
+            { "WarmStart", "plugin convenience" },
+        };
+
         /// <summary>What CKAN keeps about the mods it installed: names, what each is, who made it, its licence, its addresses, what it needs, and every file it put in.</summary>
         static void FromCkan(Making m)
         {
@@ -311,8 +410,9 @@ namespace Keystone
                 string ksp = Get(module, "ksp_version");
                 one.KspMin = ksp.Length > 0 ? ksp : Get(module, "ksp_version_min");
                 one.KspMax = ksp.Length > 0 ? ksp : Get(module, "ksp_version_max");
-                if (module != null && module.TryGetValue("tags", out object tags) && tags is List<object> tagList)
-                    foreach (object tag in tagList) if (tag is string t && t == "library") one.Library = true;
+                if (module != null && module.TryGetValue("tags", out object tags))
+                    foreach (object tag in tags as List<object> ?? new List<object> { tags }) if (tag is string t) Tagged(one, t);
+                if (one.Tags.Contains("library")) one.Library = true;
                 if (module != null && module.TryGetValue("provides", out object provides) && provides is List<object> provided)
                     foreach (object name in provided) if (name is string p) one.Names.Add(p);
                 if (module != null && module.TryGetValue("resources", out object resources) && resources is Dictionary<string, object> links)
@@ -381,6 +481,8 @@ namespace Keystone
         /// <summary>Keystone itself, and each mod that has registered with it: where each is installed is found from its library.</summary>
         static void FromKeystone(Making m)
         {
+            // (where CKAN has given no mod a tag, ours have none either: a few mods with tags among many without would be no help)
+            bool tags = m.List.Exists(one => one.Tags.Count > 0);
             var family = new List<AssemblyLoader.LoadedAssembly>();
             foreach (AssemblyLoader.LoadedAssembly a in Loaded(m)) if (Family(a)) family.Add(a);
 
@@ -394,6 +496,8 @@ namespace Keystone
                     m.List.Add(one);
                 }
                 if (folder != null) m.Own(one, folder);
+                if (tags && one.Tags.Count == 0 && folder != null && OurTags.TryGetValue(folder, out string ours))
+                    foreach (string tag in ours.Split(' ')) Tagged(one, tag);
                 return one;
             }
 
@@ -415,6 +519,10 @@ namespace Keystone
                 }
                 string squeezed = mod.Name.Replace(" ", "");
                 if (own == null) foreach (AssemblyLoader.LoadedAssembly a in family) if (string.Equals(a.dllName, squeezed, StringComparison.OrdinalIgnoreCase)) own = a;
+                // (since 0.12.0: a mod that registers without standing on Keystone, finding it as the game runs, as Volumetric
+                // Explosions does, has a library outside the family; it was listed a second time from its folder, under the
+                // number its library carries)
+                if (own == null) foreach (AssemblyLoader.LoadedAssembly a in Loaded(m)) if (string.Equals(a.dllName, squeezed, StringComparison.OrdinalIgnoreCase)) own = a;
                 string folder = null;
                 if (own != null) Relative(m, own.path, out folder);
                 Listed one = Entry(folder, mod.Name);

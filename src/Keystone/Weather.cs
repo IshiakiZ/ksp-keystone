@@ -198,6 +198,19 @@ namespace Keystone
         /// <summary>Whether a weather mod is answering.</summary>
         public static bool There => provider != null;
 
+        /// <summary>
+        /// (Since 0.12.0.) Whether the camera is looking at a set of a mod's own and not
+        /// at the world: one of Photo Studio's studios, put up round a craft in flight. Nothing of the weather is drawn then: no rain,
+        /// snow, hail, wet ground, fog or cloud (in a storm the white studio came out grey and wet, rain streaking across it). It goes
+        /// on round the craft all the same, felt and heard. Kept by the mod whose set it is, every frame the set stands
+        /// (KeepIndoors), so that it lapses by itself a frame after.
+        /// </summary>
+        public static bool Indoors => Time.frameCount - indoorsFrame <= 1;
+        static int indoorsFrame = -100;
+
+        /// <summary>The camera is looking at a set of the caller's own this frame, not at the world (see Indoors).</summary>
+        public static void KeepIndoors() => indoorsFrame = Time.frameCount;
+
         /// <summary>A still, clear day (its temperature unknown: 0).</summary>
         public static WeatherHere Clear(CelestialBody body)
         {

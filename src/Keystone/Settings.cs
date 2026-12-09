@@ -169,20 +169,33 @@ namespace Keystone
         internal override bool AsInstalled => value == first;
 
         int columns;
+        float workedFor;
+        bool above;
 
         internal override void Draw()
         {
-            // (as many to a row as fit beside the label: long names one or two to a row, so that the page is never made wider than the window)
-            if (columns == 0)
+            // (as many to a row as fit beside the label: long names one or two to a row, so that the page is never made wider than the
+            // window. Since 0.12.0: worked out again when the window is made wider or narrower, which it was not,
+            // so that a narrowed window cut off the page's right edge; with room left for the margins and the bar to scroll by; and the
+            // label above its buttons where only one would fit to a row beside it.)
+            if (Event.current.type == EventType.Layout && workedFor != Host.PageWide)
             {
-                float widest = 0f;
+                workedFor = Host.PageWide;
+                float widest = 0f, room = Host.PageWide - 10f;
                 foreach (string option in Options) widest = Mathf.Max(widest, GUI.skin.button.CalcSize(new GUIContent(option)).x);
-                columns = Mathf.Clamp(Mathf.FloorToInt(Host.PageWide - Host.LabelWidth) / Mathf.Max(1, Mathf.CeilToInt(widest + 6f)), 1, Mathf.Min(Options.Length, 3));
+                int Fit(float wide) => Mathf.Clamp(Mathf.FloorToInt(wide / Mathf.Max(1f, Mathf.Ceil(widest + 6f))), 1, Mathf.Min(Options.Length, 3));
+                above = Fit(room - Host.LabelWidth) < 2 && Options.Length > 2 && Fit(room) > 1;
+                columns = Fit(above ? room : room - Host.LabelWidth);
             }
-            GUILayout.BeginHorizontal();
-            GUILayout.Label(Name, GUILayout.Width(Host.LabelWidth));
-            Value = GUILayout.SelectionGrid(value, Options, columns, GUILayout.MaxWidth(Host.PageWide - Host.LabelWidth));
-            GUILayout.EndHorizontal();
+            if (columns == 0) columns = 1;
+            if (above) GUILayout.Label(Name);
+            else
+            {
+                GUILayout.BeginHorizontal();
+                GUILayout.Label(Name, GUILayout.Width(Host.LabelWidth));
+            }
+            Value = GUILayout.SelectionGrid(value, Options, columns, GUILayout.MaxWidth(above ? Host.PageWide - 10f : Host.PageWide - Host.LabelWidth));
+            if (!above) GUILayout.EndHorizontal();
         }
     }
 

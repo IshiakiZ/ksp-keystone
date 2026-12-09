@@ -5,7 +5,7 @@ using System.Reflection;
 using UnityEngine;
 
 #if !DEV
-[assembly: KSPAssembly("Keystone", 0, 11)]
+[assembly: KSPAssembly("Keystone", 0, 12)]
 #endif
 
 namespace Keystone
@@ -32,7 +32,7 @@ namespace Keystone
     /// </summary>
     public static class Kit
     {
-        public const string Version = "0.11.1";
+        public const string Version = "0.12.0";
 
         static readonly List<Mod> mods = new List<Mod>();
 

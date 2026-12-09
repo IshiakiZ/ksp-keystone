@@ -318,7 +318,16 @@ namespace KeystoneCosts
         {
             if (m == null || m.DeclaringType == null || m.IsAbstract || m.ContainsGenericParameters || m.DeclaringType.ContainsGenericParameters) return false;
             if (Ours(m.DeclaringType)) return false;
-            try { return m.GetMethodBody() != null; }
+            try
+            {
+                // (Not one that stands in no library's table of methods and so has no number in it. Mods keep two kinds in their
+                // static fields: what Harmony makes to reach a private field (AccessTools.FieldRef: Smooth Running's, Warm Start's),
+                // and what the runtime makes round a native library's function (Marshal.GetDelegateForFunctionPointer: Volumetric
+                // Explosions'). Asked for such a one's body, the game's Mono reads the table's row before the first, and its own
+                // check of that ends the game on the spot: found in the dumps of two such ends, 2026-11-30; the two kinds by
+                // Numberless, the same day.)
+                return (m.MetadataToken & 0xFFFFFF) != 0 && m.GetMethodBody() != null;
+            }
             catch (Exception) { return false; }
         }
 
@@ -330,7 +339,7 @@ namespace KeystoneCosts
             var mine = new HashSet<Assembly>(libraries);
             void Add(MethodBase m)
             {
-                if (m == null || found.ContainsKey(m) || !Timeable(m) || !mine.Contains(m.DeclaringType.Assembly)) return;
+                if (m == null || m.DeclaringType == null || !mine.Contains(m.DeclaringType.Assembly) || found.ContainsKey(m) || !Timeable(m)) return;
                 int slot = SlotOf(m.DeclaringType);
 #if DEV
                 // (the mod named in Split measured method by method, each its own line, in the slots left over)
@@ -361,7 +370,17 @@ namespace KeystoneCosts
                     foreach (FieldInfo f in t.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
                     {
                         if (!typeof(Delegate).IsAssignableFrom(f.FieldType)) continue;
-                        try { if (f.GetValue(null) is Delegate d) foreach (Delegate one in d.GetInvocationList()) Add(one.Method); }
+                        try
+                        {
+                            if (f.GetValue(null) is Delegate d)
+                                foreach (Delegate one in d.GetInvocationList())
+                                {
+#if DEV
+                                    Numberless(f, one.Method);
+#endif
+                                    Add(one.Method);
+                                }
+                        }
                         catch (Exception) { }
                     }
                 }
@@ -382,6 +401,18 @@ namespace KeystoneCosts
             catch (Exception ex) { Kit.Log("Keystone", "could not look through other mods' patches: " + ex.Message); }
             return found;
         }
+
+#if DEV
+        // (which calls kept in static fields have no number in any library's table of methods, whose body must not be asked for: in the log)
+        static void Numberless(FieldInfo field, MethodBase m)
+        {
+            if (m == null) return;
+            string number;
+            try { if (((number = m.MetadataToken.ToString("X8")).Length == 8) && (m.MetadataToken & 0xFFFFFF) != 0) return; }
+            catch (Exception ex) { number = ex.GetType().Name; }
+            Kit.Log("Keystone", "a call with no number: " + field.DeclaringType.FullName + "." + field.Name + " -> " + (m.DeclaringType == null ? "no type" : m.DeclaringType.FullName + " (" + m.DeclaringType.Assembly.GetName().Name + ")") + "." + m.Name + ", a " + m.GetType().Name + ", " + number);
+        }
+#endif
 
         /// <summary>The slot of the mod a type belongs to: by its library, or (one library holding several mods, as a development build's does) by its namespace.</summary>
         int SlotOf(Type t)
