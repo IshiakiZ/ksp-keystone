@@ -87,11 +87,32 @@ namespace Keystone
             return one.GitHub.Length > 0 && address.StartsWith("https://github.com/" + one.GitHub + "/releases/download/", StringComparison.OrdinalIgnoreCase);
         }
 
-        /// <summary>The player pressed the button: fetch, read through, unpack, and put in (or, on Windows, ready to be put in when the game closes).</summary>
-        public static void Begin(MonoBehaviour host, Listed one)
+        /// <summary>
+        /// (Since 0.13.0, the owner: "make it so that we can tag a release as pre-release in Keystone, so that if someone does
+        /// want to update, it notifies them that it's pre-release and there may be bugs".) Whether this mod could be brought
+        /// up to a newer release its makers marked a prerelease on GitHub: only from its own page, after the player is told
+        /// what that means; never by "Update all".
+        /// </summary>
+        public static bool CanUpdatePre(Listed one, out string why)
         {
-            if (Busy || host == null || !CanUpdate(one, out string _)) return;
-            host.StartCoroutine(Run(one));
+            why = "";
+            if (one == null || !one.PreNewer) return false;
+            if (done.Contains(one.Id)) { why = Said(one); return false; }
+            if (one.ByCkan) { why = "Installed by CKAN: CKAN offers no pre-releases."; return false; }
+            if (one.PreZip.Length == 0) { why = "The pre-release has no download Keystone can use (a zip of the mod's folders on its GitHub page)."; return false; }
+            if (!FromItsRepository(one, one.PreZip)) { why = "The pre-release's download is not on its own GitHub repository."; return false; }
+            if (OwnFolders(one).Count == 0) { why = "It has no folder of its own in GameData to put a new version in."; return false; }
+            return true;
+        }
+
+        /// <summary>
+        /// The player pressed the button: fetch, read through, unpack, and put in (or, on Windows, ready to be put in when the
+        /// game closes). With pre, the newer prerelease (CanUpdatePre) in place of the newest release.
+        /// </summary>
+        public static void Begin(MonoBehaviour host, Listed one, bool pre = false)
+        {
+            if (Busy || host == null || !(pre ? CanUpdatePre(one, out string _) : CanUpdate(one, out string _))) return;
+            host.StartCoroutine(Run(one, pre));
         }
 
         /// <summary>Of the mods listed, those that could be brought up to their newest releases from here (CanUpdate).</summary>
@@ -127,7 +148,7 @@ namespace Keystone
                 // (each looked at again as its turn comes: one the player brought up to date by its own button meanwhile is done)
                 if (!CanUpdate(one, out string _)) continue;
                 allSaid = "Updating " + (n + 1) + " of " + ones.Count + ": " + one.Name + "...";
-                yield return host.StartCoroutine(Run(one));
+                yield return host.StartCoroutine(Run(one, false));
                 if (done.Contains(one.Id)) put.Add(one.Name + " " + one.Latest);
                 else failed.Add(one.Name + ": " + Said(one));
             }
@@ -142,17 +163,18 @@ namespace Keystone
             allBusy = false;
         }
 
-        static IEnumerator Run(Listed one)
+        static IEnumerator Run(Listed one, bool pre = false)
         {
             busy = true;
-            string id = one.Id, version = one.Latest;
-            said[id] = "fetching " + Path.GetFileName(new Uri(one.LatestZip).AbsolutePath) + (one.LatestZipBytes > 0 ? " (" + Size(one.LatestZipBytes) + ")" : "") + "...";
+            string id = one.Id, version = pre ? one.Pre : one.Latest, address = pre ? one.PreZip : one.LatestZip;
+            long bytes = pre ? one.PreZipBytes : one.LatestZipBytes;
+            said[id] = "fetching " + Path.GetFileName(new Uri(address).AbsolutePath) + (bytes > 0 ? " (" + Size(bytes) + ")" : "") + (pre ? ", a pre-release" : "") + "...";
             byte[] zip = null;
-            using (UnityWebRequest ask = UnityWebRequest.Get(one.LatestZip))
+            using (UnityWebRequest ask = UnityWebRequest.Get(address))
             {
                 ask.timeout = 120;
                 ask.redirectLimit = 6;
-                if (!one.LatestZip.StartsWith("file:", StringComparison.OrdinalIgnoreCase)) ask.SetRequestHeader("User-Agent", "Keystone-KSP-mod/" + Kit.Version);
+                if (!address.StartsWith("file:", StringComparison.OrdinalIgnoreCase)) ask.SetRequestHeader("User-Agent", "Keystone-KSP-mod/" + Kit.Version);
                 yield return ask.SendWebRequest();
                 if (ask.isNetworkError || ask.isHttpError || ask.downloadHandler == null) { said[id] = "could not fetch it: " + (ask.error ?? "no answer"); busy = false; yield break; }
                 zip = ask.downloadHandler.data;

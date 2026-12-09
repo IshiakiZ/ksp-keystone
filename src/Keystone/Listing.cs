@@ -53,6 +53,14 @@ namespace Keystone
         /// <summary>The newest release's download, if it has one on its GitHub page (a zip), and how big it is (see Updater).</summary>
         public string LatestZip = "";
         public long LatestZipBytes;
+        /// <summary>(Since 0.13.0) What is new in the newest release in a few words, as its makers put it for Keystone (Online.What), or "".</summary>
+        public string LatestWhat = "";
+        /// <summary>
+        /// (Since 0.13.0) A release newer than that one that its makers marked a prerelease on GitHub, put out for testing: its
+        /// version, what is new in it in a few words, its page and its download ("" if there is none).
+        /// </summary>
+        public string Pre = "", PreWhat = "", PrePage = "", PreZip = "";
+        public long PreZipBytes;
         /// <summary>Its libraries as the game has them (for whoever wants to know more: what they cost, for one).</summary>
         public readonly List<Assembly> Assemblies = new List<Assembly>();
 
@@ -62,6 +70,9 @@ namespace Keystone
 
         /// <summary>A newer version is known to be out (only ever after an online look the player allowed).</summary>
         public bool Behind => Latest.Length > 0 && Listing.Newer(Latest, Version) > 0;
+
+        /// <summary>(Since 0.13.0) A prerelease newer than what is installed and than the newest release is known to be out.</summary>
+        public bool PreNewer => Pre.Length > 0 && Listing.Newer(Online.Core(Pre), Version) > 0 && (Latest.Length == 0 || Listing.Newer(Online.Core(Pre), Latest) > 0);
 
         /// <summary>Whether something it needs is missing.</summary>
         public bool Missing
@@ -594,7 +605,8 @@ namespace Keystone
             {
                 string top = Path.GetFileName(path);
                 if (top == "Squad" || top == "SquadExpansion") continue;
-                foreach (string file in Files(path, ".version"))
+                // (a mod's .version file is in its own folders, never in a PluginData, which holds what it writes as it runs)
+                foreach (string file in Files(path, ".version", true))
                 {
                     int at = 0;
                     Dictionary<string, object> said;
@@ -672,7 +684,7 @@ namespace Keystone
                 if (folder == "Squad" || folder == "SquadExpansion" || m.ByFolder.ContainsKey(folder)) continue;
                 var one = new Listed { Id = folder, Name = Spelt(folder) };
                 if (Files(path, ".dll", true).Count > 0) one.Note = "its library did not load (KSP.log says why)";
-                else one.Note = Files(path, ".cfg").Count > 0 ? "configs only" : "no library or configs";
+                else one.Note = Files(path, ".cfg", true).Count > 0 ? "configs only" : "no library or configs";
                 m.List.Add(one);
                 m.Own(one, folder);
             }
@@ -709,22 +721,35 @@ namespace Keystone
             }
         }
 
-        /// <summary>The files under a folder with an ending (and, with outsidePluginData, not in a PluginData folder, from which the game loads no libraries).</summary>
+        /// <summary>The files under a folder with an ending (and, with outsidePluginData, not in a PluginData folder, from which the game
+        /// loads no libraries and no configs).</summary>
         static List<string> Files(string folder, string ending, bool outsidePluginData = false)
         {
             var files = new List<string>();
-            try
-            {
-                foreach (string file in Directory.GetFiles(folder, "*", SearchOption.AllDirectories))
-                {
-                    if (!file.EndsWith(ending, StringComparison.OrdinalIgnoreCase)) continue;
-                    if (outsidePluginData && file.Replace('\\', '/').IndexOf("/PluginData/", StringComparison.OrdinalIgnoreCase) >= 0) continue;
-                    files.Add(file);
-                }
-            }
-            catch (Exception) { }
+            Walk(folder, ending, outsidePluginData, files, 0);
             files.Sort(StringComparer.OrdinalIgnoreCase);
             return files;
+        }
+
+        /// <summary>
+        /// (Folder by folder, the system matching the names, and a PluginData left out never opened. Until 0.13.0 every file under
+        /// every mod's folder was listed and then sorted through, PluginData and all: a mod's PluginData can hold a great many files
+        /// it writes as it runs, and in a test game with 780,000 of them in one, on a hard disk, the first look took six minutes, the
+        /// game standing still. The depth is bounded for a folder linked into itself.)
+        /// </summary>
+        static void Walk(string folder, string ending, bool outsidePluginData, List<string> files, int depth)
+        {
+            if (depth > 24) return;
+            try
+            {
+                // (the system's match lets "*.dll" through for "x.dllx" too: the ending is checked again)
+                foreach (string file in Directory.GetFiles(folder, "*" + ending))
+                    if (file.EndsWith(ending, StringComparison.OrdinalIgnoreCase)) files.Add(file);
+                foreach (string inside in Directory.GetDirectories(folder))
+                    if (!outsidePluginData || !string.Equals(Path.GetFileName(inside), "PluginData", StringComparison.OrdinalIgnoreCase))
+                        Walk(inside, ending, outsidePluginData, files, depth + 1);
+            }
+            catch (Exception) { }
         }
 
         /// <summary>What a library says its version is: the version its makers wrote in for people, else its file version, else the one it gives the game (KSPAssembly), else its own.</summary>

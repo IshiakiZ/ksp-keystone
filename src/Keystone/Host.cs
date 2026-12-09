@@ -41,6 +41,8 @@ namespace Keystone
         Listed wanted; bool going;                       // where a click asked to go: gone to at the start of the next drawing (a page must not change half way through one)
         int filter, filterWanted;                        // 0 every mod, 1 those with settings here, 2 those with a newer version out
         string search = "", searchTyped = "";
+        // (since 0.13.0: the mods whose "Try the pre-release" was pressed, now asking the player to say yes knowing what it is)
+        readonly HashSet<string> preAsked = new HashSet<string>();
         // (since 0.12.0: the list by CKAN's tags, asked for in Keystone's issue 1) whether the list is
         // grouped by them, and whether it can be; the headings that are shut; and a heading clicked, shut or opened at the start
         // of the next drawing
@@ -725,7 +727,7 @@ namespace Keystone
                 string label = Updater.AllBusy ? "Updating..." : "Update all (" + updatable + ")";
                 GUILayout.BeginHorizontal();
                 GUI.enabled = !Updater.Busy;
-                if (GUILayout.Button(new GUIContent(label, "Brings every mod with a newer version up to it, one after another, as each one's own button on its page does: its newest release fetched from its GitHub page, checked to hold only its own folders, and put in their place (on Windows, when you close the game). The old versions are kept in Keystone/Replaced. A mod CKAN installed is left to CKAN."), GUILayout.Width(Wide(label))) && !Updater.Busy)
+                if (GUILayout.Button(new GUIContent(label, "Brings every mod with a newer version up to it, one after another, as each one's own button on its page does: its newest release fetched from its GitHub page, checked to hold only its own folders, and put in their place (on Windows, when you close the game). The old versions are kept in Keystone/Replaced. A mod CKAN installed is left to CKAN, and a pre-release to its own page."), GUILayout.Width(Wide(label))) && !Updater.Busy)
                     Updater.BeginAll(this, all);
                 GUI.enabled = true;
                 GUILayout.FlexibleSpace();
@@ -804,6 +806,8 @@ namespace Keystone
         static void Badges(Listed one, StringBuilder s)
         {
             if (one.Behind) s.Append("  <size=11><color=#86d086>newer: ").Append(Safe(one.Latest)).Append("</color></size>");
+            // (since 0.13.0: a newer release its makers marked a prerelease, to try on its page)
+            if (one.PreNewer) s.Append("  <size=11><color=#e0b050>pre-release: ").Append(Safe(one.Pre)).Append("</color></size>");
             // (since 0.9.0: errors its own code has logged this run)
             int errors = one.Mod != null ? one.Mod.Errors : 0;
             if (errors > 0) s.Append("  <size=11><color=#ff8a70>").Append(errors == 1 ? "an error" : errors + " errors").Append("</color></size>");
@@ -849,13 +853,11 @@ namespace Keystone
         static string RowHint(Listed one, Mod mod)
         {
             string about = mod != null ? mod.About : one.About;
-            // (and with a newer version out: the first line of what is new in it, as its makers wrote)
+            // (and with a newer version out: what is new in it in a few words, as its makers put it for Keystone; since 0.13.0
+            // those words and no more, where it was the first line of its notes)
             string news = "";
-            if (one.Behind && one.LatestNotes.Length > 0)
-            {
-                string first = one.LatestNotes.Replace("\r", "").Split('\n')[0].Trim();
-                if (first.Length > 0) news = "\nNew in " + one.Latest + ": " + Short(first, 160);
-            }
+            if (one.Behind && one.LatestWhat.Length > 0) news = "\nNew in " + one.Latest + ": " + one.LatestWhat;
+            if (one.PreNewer) news += "\nPre-release " + one.Pre + (one.PreWhat.Length > 0 ? ": " + one.PreWhat : "") + " (for testing: it may have bugs)";
             // (and the last error its own code logged, if any: the whole of it is in KSP.log)
             string error = mod != null && mod.Errors > 0 ? "\nLast error: " + Short(mod.LastError, 160) + " (KSP.log has the rest)" : "";
             return (string.IsNullOrEmpty(about) ? one.Name : about) + (one.Author.Length > 0 ? "  (" + one.Author + ")" : "") + news + error;
@@ -1209,17 +1211,24 @@ namespace Keystone
             // What was learnt online, if the player allows looking.
             if (one.LatestAt != default(DateTime))
             {
-                string newest = one.Behind ? "<color=#86d086>A newer version is out: " + Safe(one.Latest) + "</color>" : "This is the newest version" + (one.Latest.Length > 0 && one.Latest != one.Version ? " (" + Safe(one.Latest) + " online)" : "");
+                string newest = one.Behind ? "<color=#86d086>A newer version is out: " + Safe(one.Latest) + "</color>"
+                    // (since 0.13.0: the pre-release itself, put in by Keystone or by hand)
+                    : one.Pre.Length > 0 && Listing.Newer(Online.Core(one.Pre), one.Version) == 0 ? "<color=#e0b050>This is a pre-release</color>, for testing" + (one.Latest.Length > 0 ? " (the newest full release is " + Safe(one.Latest) + ")" : "")
+                    : (one.PreNewer ? "This is the newest full release" : "This is the newest version") + (one.Latest.Length > 0 && one.Latest != one.Version ? " (" + Safe(one.Latest) + " online)" : "");
                 GUILayout.BeginHorizontal();
                 GUILayout.Label(newest + "  <color=#9a9a9a>(" + Safe(one.LatestFrom) + ", " + Ago(one.LatestAt) + ")</color>", Small);
-                if (one.LatestPage.StartsWith("https://", StringComparison.OrdinalIgnoreCase) && GUILayout.Button(new GUIContent("Its page", "Opens " + one.LatestPage + " in your web browser."), Link, GUILayout.Width(70f)))
+                if (one.LatestPage.StartsWith("https://", StringComparison.OrdinalIgnoreCase) && GUILayout.Button(new GUIContent("Details", "What is new in it, in full, on its GitHub page: opens " + one.LatestPage + " in your web browser."), Link, GUILayout.Width(70f)))
                     Application.OpenURL(one.LatestPage);
                 GUILayout.EndHorizontal();
-                if (one.LatestNotes.Length > 0) GUILayout.Label(one.LatestNotes, Faint);
+                // (since 0.13.0: what is new in it in a few words, as its makers put it for Keystone, and no more: the rest is
+                // behind Details. Until then the first nine hundred characters of its notes stood here.)
+                if (one.Behind && one.LatestWhat.Length > 0) GUILayout.Label("New: " + Safe(one.LatestWhat), Small);
                 // (and the button that brings it up to that version: Updater)
+                string updatingPre = Updater.Said(one);
                 if (one.Behind)
                 {
                     string updating = Updater.Said(one);
+                    updatingPre = "";
                     if (Updater.CanUpdate(one, out string cannot))
                     {
                         GUILayout.BeginHorizontal();
@@ -1233,6 +1242,47 @@ namespace Keystone
                     }
                     else if (cannot.Length > 0) GUILayout.Label("<color=#9a9a9a>" + Safe(cannot) + "</color>", Small);
                     else if (updating.Length > 0) GUILayout.Label(Safe(updating), Small);
+                }
+                // (since 0.13.0: a newer release its makers marked a prerelease. Offered here only, and put in only after the
+                // player has been told it is one: the owner, "if someone does want to update, it notifies them that it's
+                // pre-release and there may be bugs")
+                if (one.PreNewer)
+                {
+                    GUILayout.BeginHorizontal();
+                    GUILayout.Label("<color=#e0b050>Pre-release " + Safe(one.Pre) + "</color>" + (one.PreWhat.Length > 0 ? ": " + Safe(one.PreWhat) : ""), Small);
+                    if (one.PrePage.StartsWith("https://", StringComparison.OrdinalIgnoreCase) && GUILayout.Button(new GUIContent("Details", "What is in the pre-release, in full, on its GitHub page: opens " + one.PrePage + " in your web browser."), Link, GUILayout.Width(70f)))
+                        Application.OpenURL(one.PrePage);
+                    GUILayout.EndHorizontal();
+                    if (Updater.CanUpdatePre(one, out string cannotPre))
+                    {
+                        string size = one.PreZipBytes > 0 ? " (" + (one.PreZipBytes >= 1048576 ? (one.PreZipBytes / 1048576.0).ToString("F1") + " MB" : (one.PreZipBytes / 1024.0).ToString("F0") + " KB") + ")" : "";
+                        if (!preAsked.Contains(one.Id))
+                        {
+                            GUILayout.BeginHorizontal();
+                            GUI.enabled = !Updater.Busy;
+                            if (GUILayout.Button(new GUIContent("Try the pre-release", "A test version" + size + ", before its release: you are asked first."), GUILayout.Width(180f)))
+                                preAsked.Add(one.Id);
+                            GUI.enabled = true;
+                            if (updatingPre.Length > 0) GUILayout.Label(Safe(updatingPre), Small);
+                            GUILayout.EndHorizontal();
+                        }
+                        else
+                        {
+                            GUILayout.Label("<color=#e0b050>" + Safe(one.Pre) + " is a pre-release: a test version, and it may have bugs.</color> The version you have now is kept in Keystone/Replaced, beside GameData, to go back to. Used from the next start.", Small);
+                            GUILayout.BeginHorizontal();
+                            GUI.enabled = !Updater.Busy;
+                            if (GUILayout.Button(new GUIContent("Update to the pre-release", "Fetches " + Safe(one.Pre) + size + " from its GitHub page, checks that it holds only " + Safe(one.Name) + "'s own folders, and puts it in their place (on Windows, when you close the game)."), GUILayout.Width(180f)))
+                            {
+                                preAsked.Remove(one.Id);
+                                Updater.Begin(this, one, true);
+                            }
+                            GUI.enabled = true;
+                            if (GUILayout.Button("Cancel", GUILayout.Width(70f))) preAsked.Remove(one.Id);
+                            GUILayout.EndHorizontal();
+                        }
+                    }
+                    else if (cannotPre.Length > 0) GUILayout.Label("<color=#9a9a9a>" + Safe(cannotPre) + "</color>", Small);
+                    else if (updatingPre.Length > 0) GUILayout.Label(Safe(updatingPre), Small);
                 }
             }
             else if (one.Remote.Length > 0 || one.GitHub.Length > 0)

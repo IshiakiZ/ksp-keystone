@@ -40,7 +40,10 @@ Copy the `Keystone` folder from the download into your KSP's `GameData`. One cop
   newer release gets an **Update** button: it fetches the release, checks it holds only that mod's folders, and puts it
   in (on Windows when you close the game); the old version is kept in `Keystone/Replaced`. Mods installed by CKAN are
   left to CKAN. **Update all** (0.12.0), under the head of the list whenever there are such mods,
-  does the same for every one of them, one after another.
+  does the same for every one of them, one after another. **What's new** (0.13.0): a few words of what is new in a
+  release, and **Details** to read the rest on GitHub. **Pre-releases** (0.13.0): a newer release its makers marked a
+  pre-release, a test version, is shown as one and offered on its mod's page only, after saying that it may have bugs;
+  **Update all** leaves it out.
 
 ![The list in the window: each mod with its state, the switch that looks for newer versions online, and how far it has got in looking](src/Keystone/img/keystone-list.jpg)
 

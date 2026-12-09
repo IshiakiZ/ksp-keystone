@@ -55,6 +55,9 @@ namespace Keystone
                 one.Latest = Text(learnt, "latest"); one.LatestNotes = Text(learnt, "notes"); one.LatestPage = Text(learnt, "page"); one.LatestFrom = Text(learnt, "from");
                 one.LatestZip = Text(learnt, "zip");
                 if (long.TryParse(Text(learnt, "zipBytes"), NumberStyles.Integer, CultureInfo.InvariantCulture, out long bytes)) one.LatestZipBytes = bytes;
+                one.LatestWhat = Text(learnt, "what");
+                one.Pre = Text(learnt, "pre"); one.PreWhat = Text(learnt, "preWhat"); one.PrePage = Text(learnt, "prePage"); one.PreZip = Text(learnt, "preZip");
+                if (long.TryParse(Text(learnt, "preZipBytes"), NumberStyles.Integer, CultureInfo.InvariantCulture, out long preBytes)) one.PreZipBytes = preBytes;
                 if (long.TryParse(Text(learnt, "at"), NumberStyles.Integer, CultureInfo.InvariantCulture, out long ticks) && ticks > 0) one.LatestAt = new DateTime(ticks, DateTimeKind.Utc);
             }
             if (kept.TryGetValue("state", out object said) && said is string words && state.Length == 0) state = words;
@@ -73,7 +76,10 @@ namespace Keystone
                     if (one.LatestAt == default(DateTime)) continue;
                     s.Append(first ? "\n" : ",\n").Append("    ").Append(Json.Quote(one.Id)).Append(": { \"latest\": ").Append(Json.Quote(one.Latest)).Append(", \"from\": ").Append(Json.Quote(one.LatestFrom))
                      .Append(", \"page\": ").Append(Json.Quote(one.LatestPage)).Append(", \"at\": \"").Append(one.LatestAt.Ticks.ToString(CultureInfo.InvariantCulture)).Append("\", \"notes\": ").Append(Json.Quote(one.LatestNotes))
-                     .Append(", \"zip\": ").Append(Json.Quote(one.LatestZip)).Append(", \"zipBytes\": \"").Append(one.LatestZipBytes.ToString(CultureInfo.InvariantCulture)).Append("\" }");
+                     .Append(", \"zip\": ").Append(Json.Quote(one.LatestZip)).Append(", \"zipBytes\": \"").Append(one.LatestZipBytes.ToString(CultureInfo.InvariantCulture)).Append("\"")
+                     .Append(", \"what\": ").Append(Json.Quote(one.LatestWhat))
+                     .Append(", \"pre\": ").Append(Json.Quote(one.Pre)).Append(", \"preWhat\": ").Append(Json.Quote(one.PreWhat)).Append(", \"prePage\": ").Append(Json.Quote(one.PrePage))
+                     .Append(", \"preZip\": ").Append(Json.Quote(one.PreZip)).Append(", \"preZipBytes\": \"").Append(one.PreZipBytes.ToString(CultureInfo.InvariantCulture)).Append("\" }");
                     first = false;
                 }
                 s.Append("\n  }\n}\n");
@@ -105,13 +111,14 @@ namespace Keystone
             var due = new List<Listed>();
             foreach (Listed one in list)
                 if ((Address(one.Remote).Length > 0 || one.GitHub.Length > 0) && (now || (DateTime.UtcNow - one.LatestAt).TotalHours > Hours)) due.Add(one);
-            int done = 0, newer = 0, failed = 0;
+            int done = 0, newer = 0, tests = 0, failed = 0;
             foreach (Listed one in due)
             {
                 if (!Allowed) break;                                        // (switched off half way: stop)
                 state = "looking: " + (done + 1) + " of " + due.Count + " (" + one.Name + ")";
-                string latest = "", notes = "", page = "", from = "", zip = "";
-                long zipBytes = 0;
+                string latest = "", notes = "", page = "", from = "", zip = "", what = "";
+                string pre = "", preWhat = "", prePage = "", preZip = "";
+                long zipBytes = 0, preZipBytes = 0;
                 bool heard = false, olderOnly = false;
                 // Its .version file as its makers keep it online.
                 string remote = Address(one.Remote);
@@ -133,47 +140,55 @@ namespace Keystone
                     }
                     yield return new WaitForSecondsRealtime(Apart);
                 }
-                // Its latest release on GitHub: the version, a few lines of what is new, and its page.
+                // Its releases on GitHub: the latest release's version, what is new in it in a few words, its page and its
+                // download. (Since 0.13.0 the list of its newest releases, not only the latest, so that a newer one its makers
+                // marked a prerelease is known too: offered on its page as such, never by "Update all".)
                 if (one.GitHub.Length > 0 && DateTime.UtcNow > githubResting)
                 {
-                    using (UnityWebRequest ask = Ask("https://api.github.com/repos/" + one.GitHub + "/releases/latest", true))
+                    using (UnityWebRequest ask = Ask("https://api.github.com/repos/" + one.GitHub + "/releases?per_page=10", true))
                     {
                         yield return ask.SendWebRequest();
                         if (Fine(ask))
                         {
                             int at = 0;
-                            if (Json.Read(ask.downloadHandler.text, ref at) is Dictionary<string, object> release)
+                            if (Json.Read(ask.downloadHandler.text, ref at) is List<object> releases)
                             {
-                                // (A release made before this line of the game came out is for an older game, and no update for
-                                // this one. The latest release of the old fork that CKAN's stock configs for EVE name, of 2019 for
-                                // KSP 1.8, was called newer than the configs CKAN had installed for EVE Redux.)
-                                bool forOlder = MadeBeforeThisGame(Text(release, "published_at"));
-                                if (forOlder) olderOnly = true;
-                                string tag = forOlder ? "" : Text(release, "tag_name");
-                                if (latest.Length == 0 && tag.Length > 0) { latest = tag; from = "GitHub"; }
-                                notes = forOlder ? "" : Notes(Text(release, "body"));
-                                page = forOlder ? "" : Text(release, "html_url");
-                                // (its download, for Updater: the zip named after one of the mod's folders, or the only zip there is)
-                                if (!forOlder && release.TryGetValue("assets", out object assets) && assets is List<object> files)
+                                // (newest first: the first that is not a prerelease is what GitHub calls its latest release, and the
+                                // first prerelease is the newest one)
+                                Dictionary<string, object> full = null, test = null;
+                                foreach (object item in releases)
                                 {
-                                    int zips = 0;
-                                    foreach (object f in files)
-                                    {
-                                        if (!(f is Dictionary<string, object> asset)) continue;
-                                        string name = Text(asset, "name"), url = Text(asset, "browser_download_url");
-                                        if (!name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) || !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) continue;
-                                        zips++;
-                                        bool named = one.Folders.Exists(folder => folder.Length > 0 && name.StartsWith(folder, StringComparison.OrdinalIgnoreCase));
-                                        if (named || zip.Length == 0)
-                                        {
-                                            zip = url;
-                                            long.TryParse(Text(asset, "size"), NumberStyles.Integer, CultureInfo.InvariantCulture, out zipBytes);
-                                            if (named) break;
-                                        }
-                                    }
-                                    if (zips > 1 && !one.Folders.Exists(folder => folder.Length > 0 && Path.GetFileName(zip).StartsWith(folder, StringComparison.OrdinalIgnoreCase))) { zip = ""; zipBytes = 0; }
+                                    if (!(item is Dictionary<string, object> release) || Text(release, "draft") == "true" || Text(release, "tag_name").Length == 0) continue;
+                                    // (A release made before this line of the game came out is for an older game, and no update for
+                                    // this one. The latest release of the old fork that CKAN's stock configs for EVE name, of 2019 for
+                                    // KSP 1.8, was called newer than the configs CKAN had installed for EVE Redux.)
+                                    if (MadeBeforeThisGame(Text(release, "published_at"))) { olderOnly = true; continue; }
+                                    if (Text(release, "prerelease") == "true") { if (test == null) test = release; }
+                                    else if (full == null) full = release;
+                                    if (full != null && test != null) break;
                                 }
-                                heard |= tag.Length > 0;
+                                if (full != null)
+                                {
+                                    string tag = Text(full, "tag_name");
+                                    if (latest.Length == 0) { latest = tag; from = "GitHub"; }
+                                    notes = Notes(Text(full, "body"));
+                                    what = What(Text(full, "body"), Text(full, "name"), one.Name, tag);
+                                    page = Text(full, "html_url");
+                                    zip = ZipOf(full, one, out zipBytes);
+                                    heard = true;
+                                }
+                                // (a prerelease, only if it is newer than the latest release: an old test of a version since released is not one)
+                                if (test != null)
+                                {
+                                    string tag = Text(test, "tag_name");
+                                    string over = latest.Length > 0 ? latest : one.Version;
+                                    if (Listing.Newer(Core(tag), Core(over)) > 0)
+                                    {
+                                        pre = tag; preWhat = What(Text(test, "body"), Text(test, "name"), one.Name, tag); prePage = Text(test, "html_url");
+                                        preZip = ZipOf(test, one, out preZipBytes);
+                                        heard = true;
+                                    }
+                                }
                             }
                         }
                         else if (ask.responseCode == 403 || ask.responseCode == 429)
@@ -183,17 +198,20 @@ namespace Keystone
                 }
                 done++;
                 // (all that was found online is for older games: nothing newer for this one)
-                if (latest.Length == 0 && olderOnly) { latest = one.Version; from = "online, for older games only"; notes = ""; page = ""; heard = true; }
+                if (latest.Length == 0 && olderOnly) { latest = one.Version; from = "online, for older games only"; notes = ""; page = ""; what = ""; heard = true; }
                 if (heard)
                 {
                     one.Latest = Strip(latest); one.LatestNotes = notes; one.LatestPage = page; one.LatestFrom = from; one.LatestAt = DateTime.UtcNow;
-                    one.LatestZip = zip; one.LatestZipBytes = zipBytes;
+                    one.LatestZip = zip; one.LatestZipBytes = zipBytes; one.LatestWhat = what;
+                    one.Pre = Strip(pre); one.PreWhat = preWhat; one.PrePage = prePage; one.PreZip = preZip; one.PreZipBytes = preZipBytes;
                     if (one.Behind) newer++;
+                    else if (one.PreNewer) tests++;
                 }
                 else failed++;
             }
             state = due.Count == 0 ? "nothing to look for" : "looked at " + done + (done == 1 ? " mod" : " mods") + " on " + DateTime.Now.ToString("d MMM, HH:mm", CultureInfo.InvariantCulture)
-                    + ": " + (newer == 0 ? "no newer versions" : newer + (newer == 1 ? " newer version" : " newer versions")) + (failed > 0 ? "; " + failed + " could not be reached" : "")
+                    + ": " + (newer == 0 ? "no newer versions" : newer + (newer == 1 ? " newer version" : " newer versions"))
+                    + (tests > 0 ? "; " + tests + (tests == 1 ? " pre-release" : " pre-releases") + " to try" : "") + (failed > 0 ? "; " + failed + " could not be reached" : "")
                     + (DateTime.UtcNow < githubResting ? " (GitHub asked to wait an hour)" : "");
             Keep(list);
             looking = false;
@@ -278,11 +296,127 @@ namespace Keystone
             return version;
         }
 
+        /// <summary>
+        /// (Since 0.13.0, the owner: "it should show what's new, at least for our mods, but with no AI subtext gibberish:
+        /// literally just the simplest couple words that describe what's in it, and then a link to the GitHub".) What is new
+        /// in a release in a few words: a line "&lt;!-- keystone: Smoke as moving air --&gt;" in its notes, which GitHub's
+        /// page does not show; else its title, where the title says more than the mod's name, its version and "release";
+        /// else nothing, and the link to its page says it all.
+        /// </summary>
+        internal static string What(string body, string title, string modName, string tag)
+        {
+            string b = body ?? "";
+            for (int i = b.IndexOf("<!--", StringComparison.Ordinal); i >= 0; i = b.IndexOf("<!--", i + 4, StringComparison.Ordinal))
+            {
+                int j = b.IndexOf("-->", i + 4, StringComparison.Ordinal);
+                if (j < 0) break;
+                string inside = b.Substring(i + 4, j - i - 4).Trim();
+                if (inside.StartsWith("keystone:", StringComparison.OrdinalIgnoreCase)) return Few(inside.Substring("keystone:".Length));
+            }
+            // (the mod's name only where the title begins with it: "Fixed Scatterer's crash" keeps its words)
+            string t = (title ?? "").Trim(), name = (modName ?? "").Trim();
+            if (name.Length > 0 && t.StartsWith(name, StringComparison.OrdinalIgnoreCase)) t = t.Substring(name.Length);
+            t = " " + t + " ";
+            foreach (string drop in new[] { tag ?? "", Strip(tag) })
+                if (drop.Trim().Length > 0) t = Replace(t, drop.Trim(), " ");
+            // (words that say only that it is a release, and version numbers: what is left must say something of its own, in
+            // words other than "for KSP" and the like: "Release 187 for KSP 1.12.x" says nothing, "1.4.2 - Bug fixes" does)
+            var kept = new StringBuilder();
+            int meaning = 0;
+            foreach (string word in t.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string bare = word.Trim('-', ':', '|', '(', ')', '[', ']', ',', '.', '_', '/').ToLowerInvariant();
+                if (bare.Length == 0 || bare == "release" || bare == "prerelease" || bare == "pre-release" || bare == "version" || VersionLike(bare)) continue;
+                kept.Append(kept.Length > 0 ? " " : "").Append(word.Trim('-', ':', '|', ',', '_', '/', ' '));
+                if (Array.IndexOf(Empty, bare) < 0) foreach (char c in bare) if (char.IsLetter(c)) meaning++;
+            }
+            string left = kept.ToString().Trim('-', ':', '|', ',', ' ');
+            return meaning >= 3 ? Few(left) : "";
+        }
+
+        // (words that say nothing of what is new by themselves)
+        static readonly string[] Empty = { "for", "ksp", "ksp1", "kerbal", "space", "program", "and", "the", "of", "to", "a", "an", "in", "on", "with",
+                                           "update", "build", "new", "hotfix", "fix", "patch", "x", "rc", "beta", "alpha", "pre", "test", "dev" };
+
+        // ("1.12.1-187", "v0.0878", "2024-05-01", "1.12.x": a version, a date or a number, and no words)
+        static bool VersionLike(string word)
+        {
+            string w = word.Length > 1 && (word[0] == 'v' || word[0] == 'r') && char.IsDigit(word[1]) ? word.Substring(1) : word;
+            bool digit = false;
+            foreach (char c in w)
+            {
+                if (char.IsDigit(c)) digit = true;
+                else if (c != '.' && c != '-' && c != '_' && c != '+' && c != 'x') return false;
+            }
+            return digit;
+        }
+
+        static string Few(string text)
+        {
+            text = (text ?? "").Replace("\r", " ").Replace("\n", " ").Trim();
+            return text.Length <= 80 ? text : text.Substring(0, 77).TrimEnd() + "...";
+        }
+
+        static string Replace(string text, string what, string with)
+        {
+            for (int at = text.IndexOf(what, StringComparison.OrdinalIgnoreCase); at >= 0; at = text.IndexOf(what, at + with.Length, StringComparison.OrdinalIgnoreCase))
+                text = text.Substring(0, at) + with + text.Substring(at + what.Length);
+            return text;
+        }
+
+        /// <summary>
+        /// A prerelease's tag as the version it comes before: "v0.14.0-pre.1" is a test of 0.14.0, not something newer than
+        /// it (the numbers alone, 0.14.0.1, would say it is).
+        /// </summary>
+        internal static string Core(string tag)
+        {
+            string v = Strip(tag);
+            foreach (string mark in new[] { "-pre", ".pre", "-rc", "-beta", "-alpha", "-dev", "-test" })
+            {
+                int at = v.IndexOf(mark, StringComparison.OrdinalIgnoreCase);
+                if (at > 0) v = v.Substring(0, at);
+            }
+            return v;
+        }
+
+        /// <summary>A release's download, for Updater: the zip named after one of the mod's folders, or the only zip there is.</summary>
+        static string ZipOf(Dictionary<string, object> release, Listed one, out long bytes)
+        {
+            string zip = "";
+            bytes = 0;
+            if (!(release.TryGetValue("assets", out object assets) && assets is List<object> files)) return "";
+            int zips = 0;
+            foreach (object f in files)
+            {
+                if (!(f is Dictionary<string, object> asset)) continue;
+                string name = Text(asset, "name"), url = Text(asset, "browser_download_url");
+                if (!name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) || !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) continue;
+                zips++;
+                bool named = one.Folders.Exists(folder => folder.Length > 0 && name.StartsWith(folder, StringComparison.OrdinalIgnoreCase));
+                if (named || zip.Length == 0)
+                {
+                    zip = url;
+                    long.TryParse(Text(asset, "size"), NumberStyles.Integer, CultureInfo.InvariantCulture, out bytes);
+                    if (named) break;
+                }
+            }
+            if (zips > 1 && !one.Folders.Exists(folder => folder.Length > 0 && Path.GetFileName(zip).StartsWith(folder, StringComparison.OrdinalIgnoreCase))) { zip = ""; bytes = 0; }
+            return zip;
+        }
+
         /// <summary>The first lines of a release's notes, without the marks that make headings and lists on GitHub.</summary>
         static string Notes(string body)
         {
             var s = new StringBuilder();
-            foreach (string raw in (body ?? "").Replace("\r", "").Split('\n'))
+            // (since 0.13.0: without the comments GitHub's page does not show, Keystone's line of what is new among them)
+            string b = body ?? "";
+            for (int i = b.IndexOf("<!--", StringComparison.Ordinal); i >= 0; i = b.IndexOf("<!--", i, StringComparison.Ordinal))
+            {
+                int j = b.IndexOf("-->", i + 4, StringComparison.Ordinal);
+                if (j < 0) break;
+                b = b.Substring(0, i) + b.Substring(j + 3);
+            }
+            foreach (string raw in b.Replace("\r", "").Split('\n'))
             {
                 string line = raw.Trim().TrimStart('#', '*', '-', '>', ' ').Replace("**", "").Replace("`", "").Trim();
                 if (line.Length == 0) continue;

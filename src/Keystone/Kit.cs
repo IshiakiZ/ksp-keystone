@@ -32,7 +32,7 @@ namespace Keystone
     /// </summary>
     public static class Kit
     {
-        public const string Version = "0.12.0";
+        public const string Version = "0.13.0";
 
         static readonly List<Mod> mods = new List<Mod>();
 
