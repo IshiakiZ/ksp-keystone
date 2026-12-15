@@ -212,7 +212,7 @@ namespace Keystone
         {
             if (packs.TryGetValue(mod, out Pack known)) return known;
             Pack pack = null;
-            string path = KSPUtil.ApplicationRootPath + "GameData/" + mod + "/PluginData/sounds.pack";
+            string path = Kit.HomeOf(null, mod) + "PluginData/sounds.pack";                // (wherever the mod was put, since 0.13.1)
             try
             {
                 if (File.Exists(path))

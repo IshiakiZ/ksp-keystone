@@ -32,7 +32,7 @@ namespace Keystone
     /// </summary>
     public static class Kit
     {
-        public const string Version = "0.13.0";
+        public const string Version = "0.13.1";
 
         static readonly List<Mod> mods = new List<Mod>();
 
@@ -252,7 +252,38 @@ namespace Keystone
         }
 
         /// <summary>Where the settings are kept: a folder the game does not read as part of its own data, so writing there never makes it rebuild anything.</summary>
-        public static string Folder => KSPUtil.ApplicationRootPath + "GameData/Keystone/PluginData/";
+        public static string Folder => folder ?? (folder = HomeOf(typeof(Kit).Assembly, "Keystone") + "PluginData/");
+        static string folder;
+
+        /// <summary>
+        /// (Since 0.13.1.) The folder a library is in, ending in a slash: GameData/name/ as installed, or wherever it was put.
+        /// Windows' "Extract All" puts what a zip holds in a folder named after the zip, and the game loads a library from any
+        /// depth under GameData; with the folder taken as fixed, such an install read and wrote its files where they were not.
+        /// Taken only where a PluginData folder stands beside the library; else GameData/name/.
+        /// </summary>
+        public static string HomeOf(Assembly library, string name)
+        {
+            string installed = KSPUtil.ApplicationRootPath + "GameData/" + name + "/";
+            try
+            {
+                string dll = null;
+                foreach (AssemblyLoader.LoadedAssembly a in AssemblyLoader.loadedAssemblies)
+                    if (library != null ? a.assembly == library : string.Equals(a.name, name, StringComparison.OrdinalIgnoreCase)) { dll = a.path; break; }
+                if (string.IsNullOrEmpty(dll) && library != null) dll = library.Location;
+                if (!string.IsNullOrEmpty(dll))
+                {
+                    string at = Path.GetDirectoryName(Path.GetFullPath(dll)).Replace('\\', '/') + "/";
+                    if (Directory.Exists(at + "PluginData"))
+                    {
+                        if (!string.Equals(Path.GetFullPath(at), Path.GetFullPath(installed), StringComparison.OrdinalIgnoreCase))
+                            Debug.Log("[Keystone] " + name + " is installed at " + at + ", not GameData/" + name + "/: its files are read from there");
+                        return at;
+                    }
+                }
+            }
+            catch (Exception) { }
+            return installed;
+        }
 
         /// <summary>
         /// A mod says it is here. (One that says so again takes the place of its old self: that happens when
