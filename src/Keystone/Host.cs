@@ -359,7 +359,7 @@ namespace Keystone
                     Hotkey.Choosing = null;
                     if (GUI.GetNameOfFocusedControl() != SearchName) GUIUtility.keyboardControl = 0;
                 }
-                if (shown != null && shown != CostsPage && shown != KeysPage && shown != FeedbackPage && !Listing.All.Contains(shown)) shown = Find(shown.Id);
+                if (shown != null && shown != CostsPage && shown != KeysPage && shown != FeedbackPage && shown != UpdatesPage && !Listing.All.Contains(shown)) shown = Find(shown.Id);
                 filter = filterWanted;
                 search = searchTyped;
                 tagsShown = Listing.HasTags;
@@ -377,7 +377,8 @@ namespace Keystone
             }
             try
             {
-                if (shown == null) List(); else if (shown == CostsPage) Costs(); else if (shown == KeysPage) Keys(); else if (shown == FeedbackPage) FeedbackShown(); else Page(shown);
+                if (shown == null) List(); else if (shown == CostsPage) Costs(); else if (shown == KeysPage) Keys(); else if (shown == FeedbackPage) FeedbackShown();
+                else if (shown == UpdatesPage) UpdatesShown(); else Page(shown);
             }
             catch (ExitGUIException) { throw; }
             catch (Exception ex) { GUILayout.Label(ex.GetType().Name + ": " + ex.Message, Small); }
@@ -577,15 +578,23 @@ namespace Keystone
             GUILayout.EndHorizontal();
             // (the switch for the list by tag beside the game's line, not among the filters: with "Newer" the first line has no room
             // for it in the narrowest window)
+            // (since 0.14.0, the owner: "add an update page": its button here, on every list, whatever there is to do)
             if (tagsShown)
             {
                 GUILayout.BeginHorizontal();
                 GUILayout.Label("<size=11><color=#9a9a9a>" + Listing.Game + "</color></size>", Rich, GUILayout.ExpandWidth(true));
+                UpdatesButton(all);
                 bool asked = GUILayout.Toggle(byTag, new GUIContent("By tag", "The mods under what CKAN says each is about: graphics, parts, physics and so on. A mod with several tags is under each of them. To search for one, type # and its name: #graphics"), GUI.skin.button, GUILayout.Width(Wide("By tag")));
                 if (asked != byTag) { byTagWanted = asked; Keep(); }
                 GUILayout.EndHorizontal();
             }
-            else GUILayout.Label("<size=11><color=#9a9a9a>" + Listing.Game + "</color></size>", Rich);
+            else
+            {
+                GUILayout.BeginHorizontal();
+                GUILayout.Label("<size=11><color=#9a9a9a>" + Listing.Game + "</color></size>", Rich, GUILayout.ExpandWidth(true));
+                UpdatesButton(all);
+                GUILayout.EndHorizontal();
+            }
             UpdateAll(all);
 
             List<Listed> showing = Showing();
@@ -1338,8 +1347,8 @@ namespace Keystone
         public static string Goto(string page)
         {
             if (Instance == null) return "not running";
-            Instance.Go(page == "keys" ? KeysPage : page == "costs" ? CostsPage : null);
-            return "going to " + (page == "keys" || page == "costs" ? page : "the list");
+            Instance.Go(page == "keys" ? KeysPage : page == "costs" ? CostsPage : page == "updates" ? UpdatesPage : null);
+            return "going to " + (page == "keys" || page == "costs" || page == "updates" ? page : "the list");
         }
 
         /// <summary>(Development build: the window made so wide and its list so tall, "520 380", as the grip would, and kept; nothing: what it is.)</summary>
@@ -1388,6 +1397,7 @@ namespace Keystone
             Instance.Open = true;
             if (string.IsNullOrEmpty(name) || name == "list") { Instance.Go(null); return "the list"; }
             if (name == "costs") { Instance.Go(CostsPage); return "what each mod costs"; }
+            if (name == "updates") { Instance.Go(UpdatesPage); return "the page of updates"; }
             foreach (Listed one in Listing.All)
                 if (string.Equals(one.Name, name, StringComparison.OrdinalIgnoreCase) || string.Equals(one.Id, name, StringComparison.OrdinalIgnoreCase)) { Instance.Go(one); return one.Name; }
             return "no mod named " + name;

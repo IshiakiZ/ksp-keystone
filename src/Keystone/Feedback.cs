@@ -488,13 +488,13 @@ namespace Keystone
                 }
                 catch (Exception) { }
             }
-            if (ask.isNetworkError)
+            if (Web.Unreached(ask))
             {
                 State = "<color=#e0a040>Not sent: the inbox could not be reached (" + Host.Safe(ask.error) + "). What you wrote is kept here: send it again later, or Copy it.</color>";
                 Kit.Log("Keystone", "feedback not sent: " + ask.error);
                 return;
             }
-            if (ok && !ask.isHttpError)
+            if (ok && !Web.Refused(ask))
             {
                 if (dry) { State = "Checked by the inbox; nothing was written."; return; }
                 sentAt = Time.realtimeSinceStartup;

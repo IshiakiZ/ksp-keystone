@@ -43,7 +43,10 @@ Copy the `Keystone` folder from the download into your KSP's `GameData`. One cop
   does the same for every one of them, one after another. **What's new** (0.13.0): a few words of what is new in a
   release, and **Details** to read the rest on GitHub. **Pre-releases** (0.13.0): a newer release its makers marked a
   pre-release, a test version, is shown as one and offered on its mod's page only, after saying that it may have bugs;
-  **Update all** leaves it out.
+  **Update all** leaves it out. **Updates** (0.13.2): a page of its own, reached from the list's second line whatever
+  there is to do (**Updates (2)** in green where two mods are behind), with each mod's newer version and its own button,
+  the pre-releases, what was brought up to date this game, the switch and a button to look now, and **Update all**,
+  always there (greyed where there is nothing to do).
 
 ![The list in the window: each mod with its state, the switch that looks for newer versions online, and how far it has got in looking](src/Keystone/img/keystone-list.jpg)
 
@@ -62,6 +65,13 @@ recorded sounds and window of a mod's own, not tried there. Linux: never run.
 
 **More:** [the long description](https://github.com/IshiakiZ/ksp-keystone/wiki/The-long-description) (everything in full, and what was
 tried on each system) and the rest of the [wiki](https://github.com/IshiakiZ/ksp-keystone/wiki).
+
+## Beside other mods
+
+**ZTheme** (1.2.2, a dark theme for the game's windows, on HUDReplacer 1.4.2): tried on Windows on 2026-12-18 with every
+mod of the family but Real Worlds and Anime Look. Keystone's window, every mod's page and the windows mods open through
+Keystone (Natural Weather's weather centre) take its dark look, as the game's own windows do, and stay easy to read.
+Nothing else changes: no picture of these mods has a name ZTheme replaces.
 
 ## Licence
 

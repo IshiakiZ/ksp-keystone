@@ -242,7 +242,7 @@ namespace Keystone
             return ask;
         }
 
-        static bool Fine(UnityWebRequest ask) => !ask.isNetworkError && !ask.isHttpError && ask.downloadHandler != null && !string.IsNullOrEmpty(ask.downloadHandler.text);
+        static bool Fine(UnityWebRequest ask) => !Web.Failed(ask) && ask.downloadHandler != null && !string.IsNullOrEmpty(ask.downloadHandler.text);
 
         /// <summary>
         /// Whether a .version file online is for this game: by the newest game it names (KSP_VERSION_MAX, else KSP_VERSION),
@@ -264,7 +264,8 @@ namespace Keystone
                 int.TryParse(Text(parts, "MINOR"), NumberStyles.Integer, CultureInfo.InvariantCulture, out minor);
             }
             if (major < 0) return true;
-            return major * 1000 + minor >= Versioning.version_major * 1000 + Versioning.version_minor;
+            // (since 0.14.0: on KSP Retooled, 1.13, a release for 1.12 is for this game too: Listing.MadeFor)
+            return major * 1000 + minor >= Listing.MadeFor;
         }
 
         /// <summary>
@@ -274,7 +275,8 @@ namespace Keystone
         static bool MadeBeforeThisGame(string published)
         {
             if (!DateTime.TryParse(published, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out DateTime made)) return false;
-            DateTime began = Versioning.version_major == 1 && Versioning.version_minor == 12 ? new DateTime(2021, 6, 24, 0, 0, 0, DateTimeKind.Utc)
+            // (1.12's day on KSP Retooled too, 1.13 and on, which runs 1.12's mods: since 0.14.0)
+            DateTime began = Versioning.version_major == 1 && Versioning.version_minor >= 12 ? new DateTime(2021, 6, 24, 0, 0, 0, DateTimeKind.Utc)
                 : Versioning.version_major == 1 && Versioning.version_minor == 11 ? new DateTime(2020, 12, 17, 0, 0, 0, DateTimeKind.Utc) : DateTime.MinValue;
             return made < began;
         }

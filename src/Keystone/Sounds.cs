@@ -309,7 +309,7 @@ namespace Keystone
                     own.Start(); longest = Mathf.Max(longest, Time.unscaledDeltaTime);
                     double contentFrom = own.Elapsed.TotalMilliseconds;
 #endif
-                    if (!request.isNetworkError && !request.isHttpError)
+                    if (!Web.Failed(request))
                     {
                         try { clip = DownloadHandlerAudioClip.GetContent(request); }
                         catch (Exception) { clip = null; }

@@ -52,6 +52,9 @@ namespace Keystone
         /// <summary>What it last said of bringing every mod up to date ("" if that was not asked for).</summary>
         public static string AllSaid => allSaid;
 
+        /// <summary>(Since 0.14.0, for the page of updates.) Whether this mod was brought up to its newest release this game.</summary>
+        public static bool Done(Listed one) => one != null && done.Contains(one.Id);
+
         /// <summary>What it last said about a mod ("" if nothing).</summary>
         public static string Said(Listed one) => one != null && said.TryGetValue(one.Id, out string words) ? words : "";
 
@@ -176,7 +179,7 @@ namespace Keystone
                 ask.redirectLimit = 6;
                 if (!address.StartsWith("file:", StringComparison.OrdinalIgnoreCase)) ask.SetRequestHeader("User-Agent", "Keystone-KSP-mod/" + Kit.Version);
                 yield return ask.SendWebRequest();
-                if (ask.isNetworkError || ask.isHttpError || ask.downloadHandler == null) { said[id] = "could not fetch it: " + (ask.error ?? "no answer"); busy = false; yield break; }
+                if (Web.Failed(ask) || ask.downloadHandler == null) { said[id] = "could not fetch it: " + (ask.error ?? "no answer"); busy = false; yield break; }
                 zip = ask.downloadHandler.data;
             }
             if (zip == null || zip.Length == 0 || zip.Length > Biggest) { said[id] = "what came was not a mod's download (" + (zip == null ? 0 : zip.Length) + " bytes)"; busy = false; yield break; }
@@ -322,7 +325,7 @@ namespace Keystone
             return s.Length > 0 ? s.ToString() : "_";
         }
 
-        static string Size(long bytes) => bytes >= 1024 * 1024 ? (bytes / (1024.0 * 1024.0)).ToString("F1") + " MB" : (bytes / 1024.0).ToString("F0") + " KB";
+        internal static string Size(long bytes) => bytes >= 1024 * 1024 ? (bytes / (1024.0 * 1024.0)).ToString("F1") + " MB" : (bytes / 1024.0).ToString("F0") + " KB";
 
 #if DEV
         /// <summary>(Development build: the whole update tried with a zip on this computer standing for the newest release: "Folder fileOfZip version".)</summary>

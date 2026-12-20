@@ -84,13 +84,14 @@ namespace Keystone
             }
         }
 
-        /// <summary>The game's version is outside what it says it is made for, in words (nothing if it is within, or it does not say).</summary>
+        /// <summary>The game's version is outside what it says it is made for, in words (nothing if it is within, or it does not say).
+        /// (Since 0.14.0: on KSP Retooled, which runs 1.12.5's mods, a mod made for 1.12 is not called out of range.)</summary>
         public string OutOfRange
         {
             get
             {
                 string game = Listing.GameVersion;
-                if (KspMax.Length > 0 && Listing.Newer(game, KspMax, true) > 0) return "made for KSP " + (KspMin.Length > 0 && KspMin != KspMax ? KspMin + " to " : "") + KspMax;
+                if (KspMax.Length > 0 && Listing.Newer(Listing.Retooled ? "1.12.5" : game, KspMax, true) > 0) return "made for KSP " + (KspMin.Length > 0 && KspMin != KspMax ? KspMin + " to " : "") + KspMax;
                 if (KspMin.Length > 0 && Listing.Newer(KspMin, game, true) > 0) return "needs KSP " + KspMin + " or later";
                 return "";
             }
@@ -169,11 +170,29 @@ namespace Keystone
             }
         }
 
+        /// <summary>
+        /// (Since 0.14.0.) Whether this is KSP Retooled: KSP 1.12.5 carried on by its players on Unity 6.7, which says it is
+        /// 1.13 and on (no game of Squad's is) and runs the mods made for 1.12.5, as its makers say ("many mods will work out
+        /// of the box"). The owner, 2026-12-18: "make all the mods compatible with ksp retooled".
+        /// </summary>
+        public static bool Retooled
+        {
+            get
+            {
+                try { return Versioning.version_major == 1 && Versioning.version_minor >= 13; }
+                catch (Exception) { return false; }
+            }
+        }
+
+        /// <summary>(Since 0.14.0.) The game's major and minor version as major x 1000 + minor, that a release must be made for
+        /// (by its .version file's KSP_VERSION_MAX) to be an update here: on Retooled, 1.12's, whose mods it runs.</summary>
+        internal static int MadeFor => Retooled ? 1012 : Versioning.version_major * 1000 + Versioning.version_minor;
+
         static readonly string[][] Expansions = { new[] { "MakingHistory", "Making History", "MakingHistory-DLC" }, new[] { "Serenity", "Breaking Ground", "BreakingGround-DLC" } };
 
         static string TheGame()
         {
-            string said = "Kerbal Space Program " + GameVersion;
+            string said = "Kerbal Space Program " + GameVersion + (Retooled ? " (KSP Retooled, Unity " + Application.unityVersion + ")" : "");
             try
             {
                 foreach (string[] one in Expansions)
