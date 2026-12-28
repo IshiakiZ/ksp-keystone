@@ -62,6 +62,7 @@ namespace Keystone
                 if (setupWanted >= 0) { Feedback.WithSetup = setupWanted == 1; setupWanted = -1; }
                 if (previewWanted >= 0) { feedbackPreview = previewWanted == 1; previewWanted = -1; }
                 if (aboutWanted != null) { Feedback.About = aboutWanted; aboutWanted = null; }
+                LettersLayout();
                 feedbackNames = Feedback.Names();
                 if (Array.IndexOf(feedbackNames, Feedback.About) < 0) Feedback.About = feedbackNames[feedbackNames.Length - 1];
                 feedbackGitHub = Feedback.GitHubOf(Feedback.About);
@@ -78,6 +79,14 @@ namespace Keystone
             if (pageScrolls) pageScroll = GUILayout.BeginScrollView(pageScroll, false, true, GUIStyle.none, GUI.skin.verticalScrollbar, GUILayout.Height(room));
             GUILayout.BeginVertical();
 
+            LettersShown();
+            if (Feedback.Back != null)
+            {
+                GUILayout.BeginHorizontal();
+                GUILayout.Label("<b>Goes on from</b>  <size=11><color=#9a9a9a>your message of " + Letters.Day(Feedback.Back.Sent) + ": " + Safe(Letters.Short(Feedback.Back.Words, 90).Replace('\n', ' ')) + "</color></size>", Rich);
+                if (GUILayout.Button(new GUIContent("A new one instead", "Write a message of its own, not one that goes on from that."), GUILayout.Width(Wide("A new one instead")))) backOffWanted = true;
+                GUILayout.EndHorizontal();
+            }
             GUILayout.Label("<b>About</b>  <size=11><color=#9a9a9a>(Keystone: the window itself, or all of the mods)</color></size>", Rich);
             int at = Mathf.Max(0, Array.IndexOf(feedbackNames, Feedback.About));
             int columns = Width >= 640f ? 4 : Width >= 500f ? 3 : 2;
@@ -97,7 +106,9 @@ namespace Keystone
                 GUI.SetNextControlName(TypedName + "feedback-steps");
                 Feedback.Steps = GUILayout.TextArea(Feedback.Steps ?? "", Feedback.StepsMost, TypedArea, GUILayout.MinHeight(Tall(Feedback.Steps, 56f)), GUILayout.ExpandWidth(true));
             }
-            GUILayout.Label("Where the author can answer you, if you would like an answer: your name on the KSP forum or Discord, or an e-mail address. <size=11><color=#9a9a9a>Leave it empty to stay unknown.</color></size>", Rich);
+            GUILayout.Label(Letters.On
+                ? "An answer is shown here in the game, the next time you start it. If you would like to be reached elsewhere too: your name on the KSP forum or Discord, or an e-mail address. <size=11><color=#9a9a9a>Leave it empty to stay unknown.</color></size>"
+                : "Where the author can answer you, if you would like an answer: your name on the KSP forum or Discord, or an e-mail address. <size=11><color=#9a9a9a>Leave it empty to stay unknown.</color></size>", Rich);
             GUI.SetNextControlName(TypedName + "feedback-contact");
             Feedback.Contact = GUILayout.TextField(Feedback.Contact ?? "", Feedback.ContactMost, GUILayout.ExpandWidth(true));
             GUILayout.Space(4f);
@@ -128,7 +139,7 @@ namespace Keystone
             GUILayout.EndHorizontal();
             GUILayout.Label(Feedback.State.Length > 0 ? Feedback.State : " ", Small);
             GUILayout.Space(4f);
-            GUILayout.Label("<color=#9a9a9a>Sent only when you press Send: over HTTPS to the author's inbox at batch-ly.com, with the mod and its version, where in the game you are and, if it is ticked, your setup. Nothing else: no account, and your internet address is not kept. A message is not sent twice in half a minute.</color>", Small);
+            GUILayout.Label("<color=#9a9a9a>Sent only when you press Send: over HTTPS to the author's inbox at batch-ly.com, with the mod and its version, where in the game you are and, if it is ticked, your setup. Nothing else: no account, and your internet address is not kept. From there it also goes into a private list on GitHub that only the author can read." + (Letters.On ? " A random number made for this one message goes with it: with it Keystone asks for an answer when the game starts, and nobody else can." : "") + " A message is not sent twice in half a minute.</color>", Small);
 
             GUILayout.EndVertical();
             if (e.type == EventType.Repaint) pageHigh = GUILayoutUtility.GetLastRect().height;
@@ -145,7 +156,12 @@ namespace Keystone
     /// </summary>
     static class Feedback
     {
-        const string Address = "https://api.batch-ly.com/functions/v1/ksp-feedback";
+#if DEV
+        /// <summary>(Development build: to be pointed at a server on this computer, see tools/feedback/test.)</summary>
+        public static string Address = "https://api.batch-ly.com/functions/v1/ksp-feedback";
+#else
+        internal const string Address = "https://api.batch-ly.com/functions/v1/ksp-feedback";
+#endif
         internal const int MessageMost = 5000, StepsMost = 3000, ContactMost = 200;
         /// <summary>What Keystone itself is called among the mods a message can be about.</summary>
         internal const string Base = "Keystone";
@@ -157,19 +173,31 @@ namespace Keystone
         internal static string About = "", Message = "", Steps = "", Contact = "";
         internal static int Kind;
         internal static bool WithSetup = true;
+        /// <summary>(Since 0.14.0.) The earlier message this one goes on from, or none (see Letters).</summary>
+        internal static Letters.Letter Back;
         internal static bool Sending { get; private set; }
         /// <summary>What became of the last thing done (sent, not sent and why, copied): rich text, for the page.</summary>
         internal static string State { get; private set; } = "";
         static float sentAt = -999f;
 
+        /// <summary>(Since 0.14.0.) What is written next goes on from an earlier message: about the same mod, if it is still here.</summary>
+        internal static void GoOn(Letters.Letter one)
+        {
+            Back = one;
+            if (Array.IndexOf(Names(), one.About) >= 0) About = one.About;
+            State = "";
+        }
+
         internal static bool CanSend => !Sending && (Message ?? "").Trim().Length >= 3 && Time.realtimeSinceStartup - sentAt > Apart;
 
-        /// <summary>The mods a message can be about: Keystone's mods by name, and Keystone itself last.</summary>
+        /// <summary>The mods a message can be about: Keystone's mods by name (and the one the message gone on from is about, should it have been
+        /// taken out since), and Keystone itself last.</summary>
         internal static string[] Names()
         {
             var names = new List<string>();
             foreach (Mod mod in Kit.All())
                 if (mod != null && mod != Kit.Own && !names.Contains(mod.Name)) names.Add(mod.Name);
+            if (Back != null && Back.About.Length > 0 && Back.About != Base && !names.Contains(Back.About)) names.Add(Back.About);
             names.Sort(StringComparer.OrdinalIgnoreCase);
             names.Add(Base);
             return names.ToArray();
@@ -211,7 +239,7 @@ namespace Keystone
             "warmstart", "airplaneplus", "tweakscale", "kerbaljointreinforcement",
         };
 
-        static bool Neighbour(Listed one)
+        internal static bool Neighbour(Listed one)
         {
             string a = Squeezed(one.Id), b = Squeezed(one.Name);
             foreach (string key in Neighbours)
@@ -324,7 +352,7 @@ namespace Keystone
             return b.ToString();
         }
 
-        static string Cut(string s, int most)
+        internal static string Cut(string s, int most)
         {
             s = (s ?? "").Trim();
             if (s.Length <= most) return s;
@@ -428,13 +456,18 @@ namespace Keystone
             Pair(b, "steps", Kind == 0 ? (Steps ?? "").Trim() : "").Append(',');
             Pair(b, "contact", (Contact ?? "").Trim()).Append(',');
             Pair(b, "scene", Scene());
+            // (the message's own key, for its answer; and the one it goes on from)
+            string key = Letters.On ? Letters.NewKey() : "";
+            if (key.Length > 0) Pair(b.Append(','), "key", key);
+            if (Back != null) Pair(b.Append(','), "re", Back.Key);
+            string about = About, said = (Message ?? "").Trim();
             if (WithSetup) b.Append(",\"setup\":").Append(setupJson);
             if (dry) b.Append(",\"dry\":true");
             b.Append('}');
-            host.StartCoroutine(Post(b.ToString(), dry));
+            host.StartCoroutine(Post(b.ToString(), dry, () => { if (key.Length > 0) Letters.Keep(key, about, said); }));
         }
 
-        static IEnumerator Post(string body, bool dry)
+        static IEnumerator Post(string body, bool dry, Action taken)
         {
             Sending = true;
             State = "Sending...";
@@ -461,7 +494,7 @@ namespace Keystone
             try
             {
                 yield return ask.SendWebRequest();
-                Heard(ask, dry);
+                Heard(ask, dry, taken);
             }
             finally
             {
@@ -470,7 +503,7 @@ namespace Keystone
             }
         }
 
-        static void Heard(UnityWebRequest ask, bool dry)
+        static void Heard(UnityWebRequest ask, bool dry, Action taken)
         {
             string text = ask.downloadHandler != null ? ask.downloadHandler.text : "";
             bool ok = false;
@@ -500,7 +533,9 @@ namespace Keystone
                 sentAt = Time.realtimeSinceStartup;
                 Message = "";
                 Steps = "";
-                State = "<color=#9fd89f>Sent. Thank you: the author reads every message.</color>";
+                Back = null;
+                taken();
+                State = "<color=#9fd89f>Sent. Thank you: the author reads every message." + (Letters.On ? " If there is an answer, it is shown the next time you start the game." : "") + "</color>";
                 Kit.Log("Keystone", "feedback sent");
                 return;
             }
@@ -508,9 +543,33 @@ namespace Keystone
             Kit.Log("Keystone", "feedback not sent: " + ask.responseCode + " " + error);
         }
 
+#if DEV
+        /// <summary>(Development build) "to http://127.0.0.1:8792/": where messages go from now on (tools/feedback/test/run.py keep); "say Rocket
+        /// Smoke|0|words": written on the page as the player would, its kind by number; "send" and "check": the page's buttons, never to the live
+        /// inbox; nothing: how it stands.</summary>
+        public static string Try(string what)
+        {
+            what = what ?? "";
+            if (what.StartsWith("to ")) Address = what.Substring(3).Trim();
+            else if (what.StartsWith("say "))
+            {
+                string[] p = what.Substring(4).Split(new[] { '|' }, 3);
+                About = p[0]; Kind = int.Parse(p[1]); Message = p[2];
+            }
+            else if (what == "send" || what == "check")
+            {
+                if (!Address.StartsWith("http://127.0.0.1:")) return "that is the live inbox: nothing sent";
+                sentAt = -999f;
+                Send(Host.Instance, what == "check");
+            }
+            return "to " + Address + "; about " + About + ", " + (Message ?? "").Length + " letters written" + (Back != null ? ", going on from \"" + Letters.Short(Back.Words, 40) + "\"" : "")
+                + "; " + (Sending ? "sending" : State);
+        }
+
+#endif
         // ------------------------------------------------------------ JSON, written by hand
 
-        static StringBuilder Pair(StringBuilder b, string key, string value)
+        internal static StringBuilder Pair(StringBuilder b, string key, string value)
         {
             Quoted(b, key);
             b.Append(':');
@@ -518,7 +577,7 @@ namespace Keystone
             return b;
         }
 
-        static void Quoted(StringBuilder b, string s)
+        internal static void Quoted(StringBuilder b, string s)
         {
             b.Append('"');
             foreach (char c in s)

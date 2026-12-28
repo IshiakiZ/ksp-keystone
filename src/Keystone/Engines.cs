@@ -4,8 +4,7 @@ using UnityEngine;
 
 namespace Keystone
 {
-    /// <summary>What a rocket engine burns, as far as what comes out of it goes: its flame, and its smoke.</summary>
-    public enum Fuel { None, Kerosene, Hydrogen, Methane, Storable, Solid, Mono, Reactor }
+    // (Fuel, what an engine burns, is in Propellants.cs since 2026-12-23, beside what reads the names of what it takes in.)
 
     /// <summary>
     /// What the mods that draw an engine's exhaust all need to know of it, kept in one place so that they agree:
@@ -51,46 +50,51 @@ namespace Keystone
         }
 
         /// <summary>
-        /// What an engine is taken as burning: what a config says of its part; or by what it takes in, and for
-        /// the game's one rocket fuel by which engine it is; or nothing, for the kinds whose exhaust is left to
-        /// the game (jets, ion engines, anything unknown).
+        /// What an engine is taken as burning: what a config says of its part; or by what it takes in (Propellants reads each
+        /// name), and for the game's one rocket fuel by which engine it is; or nothing, for the kinds whose exhaust is left to
+        /// the game or to other mods (jets, electric engines, cold gas, anything not known). Until 2026-12-23 only a short list
+        /// of names was known exactly, and an engine taking in any other (a player's Merlin burning "Subcooled RP-1" with
+        /// "CooledLOX", or one of Real Fuels' with a pressurant) had no flame and no smoke from these mods at all.
         /// </summary>
         public static Fuel Burns(ModuleEngines engine, string part)
         {
             if (part != null && Told().TryGetValue(part, out Fuel said)) return said;
-            bool fuel = false, oxidizer = false, solid = false, mono = false, hydrogen = false, methane = false, kerosene = false, keeps = false, other = false;
+            took.Clear();
+            bool plain = true;
             foreach (Propellant p in engine.propellants)
             {
-                switch (p.name)
-                {
-                    case "LiquidFuel": fuel = true; break;
-                    case "Oxidizer": case "LqdOxygen": case "LOX": oxidizer = true; break;
-                    case "SolidFuel": case "HTPB": case "PBAN": solid = true; break;
-                    case "MonoPropellant": case "Hydrazine": case "HTP": mono = true; break;
-                    case "LqdHydrogen": case "LH2": hydrogen = true; break;
-                    case "LqdMethane": case "Methane": case "Methalox": methane = true; break;
-                    case "Kerosene": case "RP-1": kerosene = true; break;
-                    case "Aerozine50": case "MMH": case "UDMH": case "NTO": case "MON3": keeps = true; break;
-                    case "ElectricCharge": break;
-                    default: other = true; break;                    // (air for a jet, xenon, anything unknown)
-                }
+                took.Add(Propellants.What(p.name));
+                if (!Plain.Contains(p.name)) plain = false;
             }
-            if (other) return Fuel.None;
-            if (solid) return Fuel.Solid;
-            if (hydrogen) return oxidizer ? Fuel.Hydrogen : Fuel.Reactor;
-            if (methane) return Fuel.Methane;
-            if (kerosene) return Fuel.Kerosene;
-            if (keeps) return Fuel.Storable;
-            if (fuel && oxidizer)
-            {
-                if (part != null && Stock.TryGetValue(part, out Fuel known)) return known;
-                // (an engine nobody has named: one made for a vacuum is taken for a small upper-stage engine)
-                float vacuum = engine.atmosphereCurve != null ? engine.atmosphereCurve.Evaluate(0f) : 300f, sea = engine.atmosphereCurve != null ? engine.atmosphereCurve.Evaluate(1f) : 250f;
-                return sea < vacuum * 0.6f ? Fuel.Storable : Fuel.Kerosene;
-            }
-            if (mono && !fuel) return Fuel.Mono;
-            if (fuel) return Fuel.Reactor;
-            return Fuel.None;
+            Fuel stock = part != null && Stock.TryGetValue(part, out Fuel known) ? known : Fuel.None;
+            float vacuum = engine.atmosphereCurve != null ? engine.atmosphereCurve.Evaluate(0f) : 300f, sea = engine.atmosphereCurve != null ? engine.atmosphereCurve.Evaluate(1f) : 250f;
+            Fuel fuel = Propellants.EngineBurns(took, stock, vacuum, sea);
+            if (!plain) Say(engine, part, fuel);
+            return fuel;
+        }
+
+        static readonly List<Stuff> took = new List<Stuff>();
+
+        /// <summary>The names every mod here knew before 2026-12-23: an engine taking in only these is not written of in the log.</summary>
+        static readonly HashSet<string> Plain = new HashSet<string>
+        {
+            "LiquidFuel", "Oxidizer", "LqdOxygen", "LOX", "SolidFuel", "HTPB", "PBAN", "MonoPropellant", "Hydrazine", "HTP", "LqdHydrogen", "LH2",
+            "LqdMethane", "Methane", "Methalox", "Kerosene", "RP-1", "Aerozine50", "MMH", "UDMH", "NTO", "MON3", "ElectricCharge", "IntakeAir", "IntakeAtm", "XenonGas",
+        };
+
+        static readonly HashSet<string> noted = new HashSet<string>();
+
+        /// <summary>Once a game for each engine taking in a name not on the plain list: what it was read as, in the log, so that a
+        /// player asking why an engine has no flame (or the wrong one) can be answered, and a config can put it right.</summary>
+        static void Say(ModuleEngines engine, string part, Fuel fuel)
+        {
+            string key = (part ?? "?") + "/" + (engine.engineID ?? "");
+            if (noted.Count > 2000 || !noted.Add(key)) return;
+            var names = new List<string>();
+            foreach (Propellant p in engine.propellants) names.Add(p.name + " (" + Propellants.What(p.name).ToString().ToLowerInvariant() + ")");
+            string what = fuel == Fuel.None ? "no fire of these mods' own: the game's exhaust is left (a config can say what it burns: ENGINE_FLAMES { ENGINE { part = " + (part ?? "?") + "  flame = kerosene } })"
+                                            : "burning as " + fuel.ToString().ToLowerInvariant();
+            Kit.Log("Engines", (part ?? "an engine") + (string.IsNullOrEmpty(engine.engineID) ? "" : " (" + engine.engineID + ")") + " takes in " + string.Join(", ", names.ToArray()) + ": " + what);
         }
 
         /// <summary>A nozzle's radius in metres for each root of a kilonewton of thrust, where the model cannot be measured.</summary>

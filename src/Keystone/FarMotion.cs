@@ -94,6 +94,54 @@ namespace Keystone
             idSea = Shader.PropertyToID("_FmSea"), idSeaAt = Shader.PropertyToID("_FmSeaAt"), idClouds = Shader.PropertyToID("_FmClouds"),
             idFar = Shader.PropertyToID("_FmFar"), idCloudsPic = Shader.PropertyToID("_FmCloudsPic"), idCloudsDist = Shader.PropertyToID("_FmCloudsDist");
 
+        static readonly int[] idCraft = { Shader.PropertyToID("_FmCraftA"), Shader.PropertyToID("_FmCraftB"), Shader.PropertyToID("_FmCraftC"), Shader.PropertyToID("_FmCraftD") },
+            idWent = { Shader.PropertyToID("_FmWentA"), Shader.PropertyToID("_FmWentB"), Shader.PropertyToID("_FmWentC"), Shader.PropertyToID("_FmWentD") };
+
+        /// <summary>A craft in the scene: where it stood against the camera when it was last drawn, how far it had gone since the frame before, and how far its parts reach.</summary>
+        sealed class Seen { public Vector3 At, Went; public int Frame = -10; public bool Goes; public float Reach, ReachAt = -1f; }
+        readonly System.Collections.Generic.Dictionary<System.Guid, Seen> crafts = new System.Collections.Generic.Dictionary<System.Guid, Seen>();
+
+        /// <summary>
+        /// The crafts farther off than the game writes the motion of what moves (since 2026-12-24): on Direct3D it does so only to 332 m from
+        /// the camera (1581 times the nearest it draws), and a rocket watched from farther off, as from a camera that stands on the ground,
+        /// or a spent booster falling away, was taken for a thing that stands: the smoothing between frames mixed the sky or the cloud
+        /// behind it into it, but for a lattice of dots. Each such craft's place and how far it went since the last frame are handed to the
+        /// pass, the one flown first, four at the most.
+        /// </summary>
+        int Crafts(Vector3 eye, float outTo)
+        {
+            int n = 0, frame = Time.frameCount;
+            System.Collections.Generic.List<Vessel> loaded = FlightGlobals.VesselsLoaded;
+            Vessel own = FlightGlobals.ActiveVessel;
+            for (int i = -1; i < loaded.Count && n < idCraft.Length; i++)
+            {
+                Vessel v = i < 0 ? own : loaded[i];
+                if (v == null || (i >= 0 && v == own) || !v.loaded || v.rootPart == null) continue;
+                Vector3 at = v.rootPart.transform.position - eye;
+                if (!crafts.TryGetValue(v.id, out Seen s)) { if (crafts.Count > 200) crafts.Clear(); crafts[v.id] = s = new Seen(); }
+                if (s.Frame != frame)
+                {
+                    s.Goes = s.Frame == frame - 1;
+                    s.Went = at - s.At; s.At = at; s.Frame = frame;
+                    // (put elsewhere at once, by a jump or a load, is no motion)
+                    if (s.Went.sqrMagnitude > 1e6f) s.Goes = false;
+                }
+                float off = at.magnitude;
+                if (!s.Goes || off + Mathf.Max(s.Reach, 100f) < outTo) continue;
+                if (Time.unscaledTime > s.ReachAt)
+                {
+                    float most = 0f;
+                    Vector3 root = v.rootPart.transform.position;
+                    foreach (Part p in v.parts) if (p != null) most = Mathf.Max(most, (p.transform.position - root).sqrMagnitude);
+                    s.Reach = Mathf.Sqrt(most) + 6f; s.ReachAt = Time.unscaledTime + 1f;
+                }
+                if (off + s.Reach < outTo) continue;
+                pass.SetVector(idCraft[n], new Vector4(at.x, at.y, at.z, s.Reach)); pass.SetVector(idWent[n], s.Went); n++;
+            }
+            for (int k = n; k < idCraft.Length; k++) pass.SetVector(idCraft[k], Vector4.zero);
+            return n;
+        }
+
         void OnEnable() { Camera.onPreRender += BeforeDrawing; }
         void OnDisable() { Camera.onPreRender -= BeforeDrawing; Detach(); known = false; }
 
@@ -259,12 +307,16 @@ namespace Keystone
 #if DEV
             every = Test == 2f ? 1f : 0f;
 #endif
-            pass.SetVector(idSeaAt, new Vector4((float)(toMiddle.magnitude - body.Radius), every, 0f, 0f));
+            // (how far out the game writes the motion of what moves: see Crafts. A little less than it does. With two cameras, on OpenGL, only the
+            // far one's things are written here, from 400 m on, as before.)
+            float outTo = far == null && SystemInfo.usesReversedZBuffer ? 1550f * cam.nearClipPlane : 0f;
+            int gone = Crafts((Vector3)eye, outTo > 0f ? outTo : far != null ? far.nearClipPlane * 0.9f : 1e9f);
+            pass.SetVector(idSeaAt, new Vector4((float)(toMiddle.magnitude - body.Radius), every, outTo, 0f));
             bool clouds = cloudsFrame == Time.frameCount && cloudsPicture != null && cloudsDistance != null;
             pass.SetVector(idClouds, new Vector4(clouds ? 1f : 0f, 0.5f, 0f, 0f));
             pass.SetTexture(idCloudsPic, clouds ? cloudsPicture : Texture2D.whiteTexture);
             pass.SetTexture(idCloudsDist, clouds ? cloudsDistance : Texture2D.blackTexture);
-            Said = "written" + (far != null ? " (two cameras)" : " (one camera)") + (clouds ? ", the clouds followed" : "") + (known ? "; the planet moved " + k.magnitude.ToString("F1") + " m against the camera since the last frame" : "; begun");
+            Said = "written" + (far != null ? " (two cameras)" : " (one camera)") + (clouds ? ", the clouds followed" : "") + (gone > 0 ? ", " + gone + (gone == 1 ? " craft" : " crafts") + " far off followed" : "") + (known ? "; the planet moved " + k.magnitude.ToString("F1") + " m against the camera since the last frame" : "; begun");
             seenWas = sees; eyeWas = eye; planetWas = planet; turnWas = turn; known = true; knownOn = body.bodyName;
         }
     }

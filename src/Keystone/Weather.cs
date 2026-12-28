@@ -112,6 +112,8 @@ namespace Keystone
         public bool Thunder;
         /// <summary>How it moves: east, north, up, metres a second.</summary>
         public Vector3d Drift;
+        /// <summary>The way its rain falls and its anvil trails (a unit: east, north), where that is not the wind aloft's: one of a squall line's row leans back over the ground it has crossed. Nought for all others.</summary>
+        public Vector3d Leans;
     }
 
     /// <summary>A flash of lightning.</summary>

@@ -34,8 +34,15 @@ Copy the `Keystone` folder from the download into your KSP's `GameData`. One cop
   to the author of these mods: a bug, an idea, what you liked or a question. **Send** puts it in the author's inbox, over
   HTTPS at batch-ly.com, with the mod and its version, where in the game you are and, if you leave it ticked, your setup
   (the game's version, system, graphics card, processor, memory and screen, and the mods installed); **What is sent** shows
-  all of it first. Nothing is sent until you press Send; no account, and your internet address is not kept. It can also
-  open as a GitHub issue, or be copied to paste on the forum or Discord.
+  all of it first. Nothing is sent until you press Send; no account, and your internet address is not kept. From the inbox
+  it also goes into a private list on GitHub that only the author can read. You can also open it as a public GitHub issue,
+  or copy it to paste on the forum or Discord.
+* **Answers in the game** (0.14.0): if the author writes back, you see it at the main menu the next time you start the
+  game, with a button to answer. All you have sent, and every answer, is on the feedback page under **Your messages**.
+  For this, each message you send carries a random key, which stays on your computer. When the game starts, and only if
+  you have sent a message, Keystone asks the inbox at batch-ly.com once if there is an answer to it. It sends those keys
+  and its own version number, nothing about you or your computer. **Look for answers when the game starts**, on the same
+  page, turns it off.
 * **Newer versions** are looked for on each mod's GitHub page about once a day (a switch turns it off). A mod with a
   newer release gets an **Update** button: it fetches the release, checks it holds only that mod's folders, and puts it
   in (on Windows when you close the game); the old version is kept in `Keystone/Replaced`. Mods installed by CKAN are
@@ -59,9 +66,7 @@ and a window of a mod's own.
 
 ## Works on
 
-Mac: tried. Windows 11 (Direct3D 11 and OpenGL): 0.9.0 run (2026-10-20: its motion beyond the near camera built for Direct3D and
-loaded), its in-game update tried, and 0.10.0 run with every mod in the checks of 2026-10-24 and 25; its window, and 0.10.0's
-recorded sounds and window of a mod's own, not tried there. Linux: never run.
+Windows 11 (Direct3D 11): this version made and tried there. Mac: tried up to 0.10.0. Linux: never run.
 
 **More:** [the long description](https://github.com/IshiakiZ/ksp-keystone/wiki/The-long-description) (everything in full, and what was
 tried on each system) and the rest of the [wiki](https://github.com/IshiakiZ/ksp-keystone/wiki).

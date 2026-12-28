@@ -217,6 +217,7 @@ namespace Keystone
             if (drawing != null) { bool shows = open && Kit.Mods.Count > 0; if (drawing.enabled != shows) drawing.enabled = shows; }
             for (int n = 0; n < Kit.Mods.Count; n++) Kit.Mods[n].SaveIfDue();
             Kit.Own.SaveIfDue();
+            Letters.Frame(this);
             bool loading = HighLogic.LoadedScene == GameScenes.LOADING || HighLogic.LoadedScene == GameScenes.LOADINGBUFFER;
             Pointer(open && !loading && Kit.Mods.Count > 0 && drawnHigh > 0f);
             if (loading) return;

@@ -31,6 +31,7 @@ Shader "Keystone/FarMotion"
             #define hlslcc_mtx4x4unity_MatrixV transpose(UNITY_MATRIX_V)
             #define SampleLod(S, uv, lod) S.SampleLevel(sampler##S, uv, lod)
             #define SampleFlat(S, uv) S.SampleLevel(sampler##S, uv, 0.0)
+            #define SampleMipped(S, uv) S.Sample(sampler##S, uv)
             #define SampleGradient(S, uv, dx, dy) S.SampleGrad(sampler##S, uv, dx, dy)
             #define Mod(x, y) ((x) - (y) * floor((x) / (y)))
             #define GreaterThan(a, b) ((a) > (b))
@@ -77,7 +78,15 @@ Shader "Keystone/FarMotion"
             float4 _FmGoesY;
             float4 _FmGoesZ;
             float4 _FmSea;     // xyz: the planet's middle, from the camera (m); w: the radius of its sea's level (nothing: no sea)
-            float4 _FmSeaAt;     // x: how high the camera is above the sea's level (m; under it, less than nothing); y: (testing) 1 writes every pixel, the near camera's own solid things too
+            float4 _FmSeaAt;     // x: how high the camera is above the sea's level (m; under it, less than nothing); y: (testing) 1 writes every pixel, the near camera's own solid things too; z: how far ahead along the camera's axis the game writes the motion of what moves (m; nothing: as far as it sees)
+            float4 _FmCraftA;     // the crafts farther off than that, four at the most: xyz: where, from the camera; w: how far it reaches round that place (nothing: none)
+            float4 _FmCraftB;
+            float4 _FmCraftC;
+            float4 _FmCraftD;
+            float4 _FmWentA;     // and how far each has gone against the camera since the last frame
+            float4 _FmWentB;
+            float4 _FmWentC;
+            float4 _FmWentD;
             float4 _FmClouds;     // x: 1 if this frame's clouds are given; y: how much of what is behind them they must hide to be followed instead of it
             Texture2D _FmFar; SamplerState sampler_FmFar;     // the far camera's depths of its solid things, as it drew them this frame
             Texture2D _FmCloudsPic; SamplerState sampler_FmCloudsPic;     // the clouds, as laid on the picture: a, how much shows through them
@@ -164,16 +173,30 @@ Shader "Keystone/FarMotion"
                         if (meets > 0.0 && meets < t) { t = meets; sea = true; }
                     }
                 }
-                // (the near camera's own solid thing in front of the sea: the game's motion for it stands, the craft's own among them)
-                if (own && !sea && _FmSeaAt.y < 0.5) discard;
+                // The near camera's own solid thing in front of the sea: the game's motion for it stands, the craft's own among them. But the game
+                // writes the motion of what moves only so far out: 332 m on Direct3D (1581 times the camera's nearest, whatever the thing: found
+                // 2026-12-24, by reading the picture at a rocket that flew past a held camera; most likely it draws them a shade farther off than they
+                // are, and past that they lie behind the farthest it can tell). Past that a rocket was taken for a thing that stands, its past was
+                // fetched from the cloud or the sky behind it, and the smoothing left a lattice of dots of it. So there a craft goes as it goes, and
+                // all else with the planet.
+                if (own && !sea && _FmSeaAt.y < 0.5 && (_FmSeaAt.z <= 0.0 || t < _FmSeaAt.z * along)) discard;
+                bool thing = t < 1e29 && !sea;
                 { [loop] for (int once = _FmClouds.x > 0.5 ? 0 : 1; once < 1; once++)
                 {
                     float hides = 1.0 - SampleLod(_FmCloudsPic, uv, 0.0).a;
                     float at = SampleLod(_FmCloudsDist, uv, 0.0).r * 1000.0;
-                    if (hides > _FmClouds.y && at > 0.0 && at < t) t = at;
+                    if (hides > _FmClouds.y && at > 0.0 && at < t) { t = at; thing = false; }
                 } }
                 float4 here = t < 1e29 ? float4(way * (t / along), 1.0) : float4(way, 0.0);
                 float4 was = t < 1e29 ? float4(dot(_FmGoesX, here), dot(_FmGoesY, here), dot(_FmGoesZ, here), 1.0) : here;
+                if (thing)
+                {
+                    float3 a = here.xyz - _FmCraftA.xyz, b = here.xyz - _FmCraftB.xyz, c_ = here.xyz - _FmCraftC.xyz, d_ = here.xyz - _FmCraftD.xyz;
+                    if (dot(a, a) < _FmCraftA.w * _FmCraftA.w) was = float4(here.xyz - _FmWentA.xyz, 1.0);
+                    else if (dot(b, b) < _FmCraftB.w * _FmCraftB.w) was = float4(here.xyz - _FmWentB.xyz, 1.0);
+                    else if (dot(c_, c_) < _FmCraftC.w * _FmCraftC.w) was = float4(here.xyz - _FmWentC.xyz, 1.0);
+                    else if (dot(d_, d_) < _FmCraftD.w * _FmCraftD.w) was = float4(here.xyz - _FmWentD.xyz, 1.0);
+                }
                 float2 now = float2(dot(_FmNowX, here), dot(_FmNowY, here)) / max(dot(_FmNowW, here), 1e-6);
                 float2 before = float2(dot(_FmWasX, was), dot(_FmWasY, was)) / max(dot(_FmWasW, was), 1e-6);
                 // (in widths and heights of the picture: half of what the two differ by, which runs from -1 to 1)

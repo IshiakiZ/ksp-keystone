@@ -21,12 +21,14 @@ USE
   downloaded until you press it.
   Send feedback, at the foot of the list (or Feedback on one of these mods' pages), writes to
   the author: a bug, an idea or a question. It is sent only when you press Send, to the
-  author's inbox at batch-ly.com; What is sent shows everything that goes with your words.
+  author's inbox at batch-ly.com, and from there also into a private list on GitHub that only
+  the author can read. What is sent shows everything that goes with your words.
+  If the author answers, you see it in the game the next time you start it. For that, Keystone
+  asks the same inbox once when the game starts, and only if you have sent a message (a switch
+  on the feedback page turns it off).
 
 WHERE IT WORKS
-  Made and tried on a Mac, and tried on Windows 11 (on the game's own Direct3D 11, and
-  on OpenGL): 0.9.0 run there on 2026-10-20, its motion pass for the far scene built for
-  Direct3D and loaded, its in-game update tried; its window not tried there. Nobody has
-  run it on Linux yet.
+  Made and tried on Windows 11 (the game's own Direct3D 11). Tried on a Mac up to 0.10.0.
+  Nobody has run it on Linux yet.
 
 Everything else: https://github.com/IshiakiZ/ksp-keystone

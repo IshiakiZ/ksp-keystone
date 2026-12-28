@@ -114,7 +114,11 @@ namespace Keystone
 
         sealed class Wish { public Grade Grade; public int Frame; }
         static readonly Dictionary<string, Wish> wishes = new Dictionary<string, Wish>();
-        static bool used;
+        static bool used, curved;
+
+        /// <summary>Whether the picture keeps what is brighter than white and a film's curve brings it back, as things are now: then something
+        /// very bright (a sunlit cloud) can be handed over as it is. Rolled off by its maker first and by the film again, white comes out grey.</summary>
+        public static bool Opens => used && curved && Best != null && Best.Wide;
 
         /// <summary>Ask for a grade, in a mod's name: every frame for as long as it is wanted.</summary>
         public static void Ask(string who, Grade grade)
@@ -136,7 +140,7 @@ namespace Keystone
                 any = true;
             }
             if (film == null) { used = false; return; }
-            if (any) { film.Use(all); used = true; }
+            if (any) { film.Use(all); used = true; curved = all.curve > 0; }
             else if (used) { film.Off(); used = false; }
         }
     }

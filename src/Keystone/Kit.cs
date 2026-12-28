@@ -5,7 +5,7 @@ using System.Reflection;
 using UnityEngine;
 
 #if !DEV
-[assembly: KSPAssembly("Keystone", 0, 13)]
+[assembly: KSPAssembly("Keystone", 0, 14)]
 #endif
 
 namespace Keystone
@@ -32,7 +32,7 @@ namespace Keystone
     /// </summary>
     public static class Kit
     {
-        public const string Version = "0.13.2";
+        public const string Version = "0.14.0";
 
         static readonly List<Mod> mods = new List<Mod>();
 
@@ -375,6 +375,12 @@ namespace Keystone
             if (line.Length > 160) line = line.Substring(0, 157) + "...";
             lock (errorGate) lastError = line;
         }
+
+        /// <summary>
+        /// (Since Keystone 0.14.) Something this mod did or showed: "a blast", "a storm". Nothing is done with it in this version.
+        /// Call it from a method of its own, in a try: an older Keystone has no such call.
+        /// </summary>
+        public void Happened(string what) { }
 
         public IList<Setting> Settings => settings;
 
