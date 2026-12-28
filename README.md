@@ -43,6 +43,18 @@ Copy the `Keystone` folder from the download into your KSP's `GameData`. One cop
   you have sent a message, Keystone asks the inbox at batch-ly.com once if there is an answer to it. It sends those keys
   and its own version number, nothing about you or your computer. **Look for answers when the game starts**, on the same
   page, turns it off.
+* **Anonymous reports, only if you say yes** (0.15.0): Keystone asks once, at the main menu, whether it may send the
+  author a small report each time you start the game, about the time before. Until you say yes, nothing is gathered and
+  nothing is sent. **In a report:** errors in these mods and where in their code they came from; whether the game closed
+  properly; the day, how long you played, and how fast the game ran in each part of it; the computer (graphics card,
+  processor, memory, system, screen size, frame limit) and KSP's version; which of these mods you have, which well-known
+  other mods are beside them, and how many more; which of these mods' settings you changed; how often their effects were
+  seen; and a rough outline of each flight (world, height, speed, how long, how many parts, how it was left). **Never in
+  it:** your name, the names of your crafts, crew and saves, files and folders, the places you fly over, or anything you
+  type. It goes over HTTPS to batch-ly.com, under a number drawn at random; the server sees your internet address as any
+  website does, and it is not put with the report. Reports are deleted after three months, and each week's sums over all
+  players go into a private list on GitHub that only the author can read. **Reports**, at the foot of the list, has the
+  switch, the next report as it will be sent, and a button that erases everything you have sent.
 * **Newer versions** are looked for on each mod's GitHub page about once a day (a switch turns it off). A mod with a
   newer release gets an **Update** button: it fetches the release, checks it holds only that mod's folders, and puts it
   in (on Windows when you close the game); the old version is kept in `Keystone/Replaced`. Mods installed by CKAN are

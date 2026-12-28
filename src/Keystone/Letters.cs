@@ -193,7 +193,7 @@ namespace Keystone
                 Know();
                 if (On) host.StartCoroutine(Ask());
             }
-            if (letters.Count == 0 || boxAnswer != null || (scene != GameScenes.MAINMENU && scene != GameScenes.SPACECENTER)) return;
+            if (letters.Count == 0 || boxAnswer != null || Reports.Asking || (scene != GameScenes.MAINMENU && scene != GameScenes.SPACECENTER)) return;
             foreach (Letter one in letters)
                 foreach (Answer answer in one.Answers)
                     if (!answer.Read) { Show(host, one, answer); return; }

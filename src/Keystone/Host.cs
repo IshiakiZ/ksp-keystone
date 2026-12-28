@@ -176,6 +176,7 @@ namespace Keystone
 
         void OnApplicationQuit()
         {
+            Reports.Write(true, true);
             foreach (Mod mod in Kit.All()) mod.SaveIfDue(true);
             // (on Windows, a mod brought up to date waits for the game to close to be put in: Updater)
             Updater.Closing();
@@ -217,6 +218,7 @@ namespace Keystone
             if (drawing != null) { bool shows = open && Kit.Mods.Count > 0; if (drawing.enabled != shows) drawing.enabled = shows; }
             for (int n = 0; n < Kit.Mods.Count; n++) Kit.Mods[n].SaveIfDue();
             Kit.Own.SaveIfDue();
+            Reports.Frame(this);
             Letters.Frame(this);
             bool loading = HighLogic.LoadedScene == GameScenes.LOADING || HighLogic.LoadedScene == GameScenes.LOADINGBUFFER;
             Pointer(open && !loading && Kit.Mods.Count > 0 && drawnHigh > 0f);
@@ -360,7 +362,7 @@ namespace Keystone
                     Hotkey.Choosing = null;
                     if (GUI.GetNameOfFocusedControl() != SearchName) GUIUtility.keyboardControl = 0;
                 }
-                if (shown != null && shown != CostsPage && shown != KeysPage && shown != FeedbackPage && shown != UpdatesPage && !Listing.All.Contains(shown)) shown = Find(shown.Id);
+                if (shown != null && shown != CostsPage && shown != KeysPage && shown != FeedbackPage && shown != UpdatesPage && shown != ReportsPage && !Listing.All.Contains(shown)) shown = Find(shown.Id);
                 filter = filterWanted;
                 search = searchTyped;
                 tagsShown = Listing.HasTags;
@@ -379,7 +381,7 @@ namespace Keystone
             try
             {
                 if (shown == null) List(); else if (shown == CostsPage) Costs(); else if (shown == KeysPage) Keys(); else if (shown == FeedbackPage) FeedbackShown();
-                else if (shown == UpdatesPage) UpdatesShown(); else Page(shown);
+                else if (shown == UpdatesPage) UpdatesShown(); else if (shown == ReportsPage) ReportsShown(); else Page(shown);
             }
             catch (ExitGUIException) { throw; }
             catch (Exception ex) { GUILayout.Label(ex.GetType().Name + ": " + ex.Message, Small); }
@@ -880,6 +882,8 @@ namespace Keystone
             if (GUILayout.Button(new GUIContent("What each mod costs", "How much of each frame every mod takes, and what each loaded from its folder."), GUILayout.Width(160f))) Go(CostsPage);
             // (since 0.12.0: a bug, an idea or a word of thanks, to the author's inbox)
             if (GUILayout.Button(new GUIContent("Send feedback", "Write to the author of Keystone's mods: a bug, an idea, what you liked or a question. It goes to the author's inbox."), GUILayout.Width(Wide("Send feedback")))) FeedbackOn(null);
+            // (since 0.14.0: in versions that have them)
+            if (Reports.Offered && GUILayout.Button(new GUIContent("Reports", "Small anonymous reports to the mods' author (errors, crashes, how fast the game runs): off unless you switch them on, and all that is in one is shown there."), GUILayout.Width(Wide("Reports")))) Go(ReportsPage);
             IMeter meter = Meter.Best;
             if (meter != null && meter.Running)
             {

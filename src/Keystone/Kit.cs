@@ -5,7 +5,7 @@ using System.Reflection;
 using UnityEngine;
 
 #if !DEV
-[assembly: KSPAssembly("Keystone", 0, 14)]
+[assembly: KSPAssembly("Keystone", 0, 15)]
 #endif
 
 namespace Keystone
@@ -32,7 +32,7 @@ namespace Keystone
     /// </summary>
     public static class Kit
     {
-        public const string Version = "0.14.0";
+        public const string Version = "0.15.0";
 
         static readonly List<Mod> mods = new List<Mod>();
 
@@ -342,6 +342,8 @@ namespace Keystone
                 }
             }
             who?.NoteError(text);
+            // (since 0.14.0: and for the anonymous reports, if the player has said yes to them)
+            if (who != null) Reports.Error(who, text, trace, type);
         }
 
         public static Mod Find(string name) { lock (mods) return mods.Find(m => m.Name == name); }
@@ -377,10 +379,11 @@ namespace Keystone
         }
 
         /// <summary>
-        /// (Since Keystone 0.14.) Something this mod did or showed: "a blast", "a storm". Nothing is done with it in this version.
-        /// Call it from a method of its own, in a try: an older Keystone has no such call.
+        /// (Since Keystone 0.14.) Something this mod did or showed, counted for the anonymous reports of the players who send them
+        /// (see Reports; nothing at all otherwise): "a blast", "a storm". Words fixed in the code, never anything of the
+        /// player's. On any thread. Call it from a method of its own, in a try: an older Keystone has no such call.
         /// </summary>
-        public void Happened(string what) { }
+        public void Happened(string what) => Reports.Happened(this, what);
 
         public IList<Setting> Settings => settings;
 
