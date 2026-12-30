@@ -1,6 +1,6 @@
 # Keystone
 
-One window for your KSP mods' settings, updates and feedback, opened with **Alt+K**.
+One window for all your KSP mods, so you can change their settings, update them and send feedback without leaving the game. You open it with **Alt+K**.
 
 ![Keystone's window](src/Keystone/img/keystone.webp)
 
@@ -8,17 +8,17 @@ One window for your KSP mods' settings, updates and feedback, opened with **Alt+
 
 ## What it does
 
-* A settings page for every mod made for it
-* An Update button when a mod has a newer version, and what's new in it
-* Presets, and a code to share your settings with a friend
-* Every mod's keys on one page, with clashes marked
-* How much time each mod takes (needs Harmony)
-* Feedback that goes straight to me, with my answer showing up in your game
+* Every mod that's made for it gets its own settings page
+* When a mod has a newer version, it shows you what's new and gives you an Update button
+* You can save presets, and share your settings with a friend by sending them a code
+* All the mods' keys are on one page, and it marks the ones that clash
+* You can see how much time each mod takes (you need Harmony for that)
+* You can send feedback straight to me, and my answer shows up in your game
 
 New in the 0.16 pre-releases:
 
-* Update buttons for pre-releases, and a button to go back to the version before
-* **More mods:** other people's mods that go well with yours
+* You can update to pre-releases too, and there's a button to go back to the version you had before
+* **More mods:** a page with other people's mods that go well with the ones you have
 
 | Changing the weather |
 | --- |
@@ -42,24 +42,24 @@ New in the 0.16 pre-releases:
 
 ## You need
 
-KSP 1.12.x and no other mods
+KSP 1.12.x, and you don't need any other mods
 
 ## Install
 
-Put the `Keystone` folder in `GameData`, where one copy is enough for all your mods.
+Put the `Keystone` folder in `GameData`, and you only need one copy of it for all your mods.
 
 ## What goes online
 
-* About once a day it asks GitHub, or a mod's own version file, if there's a newer version, unless you turn that off.
-* An update downloads from the mod's GitHub page when you press Update, and mods you installed with CKAN are left to CKAN.
-* More mods (0.16.0) downloads from a mod's GitHub page when you press Get.
-* Feedback you write goes to me at batch-ly.com (my site) when you press Send, and into a private GitHub list only I can read, and it shows you all of it first.
-* After you've sent something, it asks batch-ly.com at each game start if I've answered, sending a random key and its version number, and you can turn that off too.
-* Anonymous reports, only if you say yes when it asks, and nothing is collected before that. A report has errors in these mods and where in their code they happened, whether the game closed properly, the day, how long you played and how fast it ran, your graphics card, processor, memory, system, screen size and frame limit, your KSP version, which of these mods and which well-known others you have and how many more, the settings you changed in these mods, how often their effects showed up, and a rough outline of each flight (world, height, speed, length, number of parts, how it ended). It never has your name, craft, crew or save names, files, the places you fly over, or anything you type. Reports go to batch-ly.com under a random number and are deleted after three months, or as soon as you press the button that erases yours. The server sees your IP address like any website does, but it isn't saved with the report, and weekly totals go into that private GitHub list.
+* About once a day it asks GitHub, or a mod's own version file, if there's a newer version, and you can turn that off.
+* When you press Update, it downloads the update from the mod's GitHub page. If you installed a mod with CKAN, it leaves that one to CKAN.
+* When you press Get in More mods (0.16.0), it downloads that mod from its GitHub page.
+* When you press Send, your feedback goes to me at batch-ly.com (my site) and into a private GitHub list that only I can read, and it shows you all of it before you send it.
+* After you've sent something, it asks batch-ly.com every time the game starts if I've answered. It sends a random key and its version number to do that, and you can turn that off too.
+* It only sends anonymous reports if you say yes when it asks, and it doesn't collect anything before that. A report has errors in these mods and where in their code they happened, whether the game closed properly, the day, how long you played and how fast it ran, your graphics card, processor, memory, system, screen size and frame limit, your KSP version, which of these mods and which well-known others you have and how many more, the settings you changed in these mods, how often their effects showed up, and a rough outline of each flight (world, height, speed, length, number of parts, how it ended). It never has your name, craft, crew or save names, files, the places you fly over, or anything you type. Reports go to batch-ly.com under a random number, and they're deleted after three months or as soon as you press the button that erases yours. The server sees your IP address like any website does, but it isn't saved with the report, and I get weekly totals in that private GitHub list.
 
 ## For mod makers
 
-One line of code gives your mod a page in the window, and the wiki shows [how to do it](https://github.com/IshiakiZ/ksp-keystone/wiki/For-mod-authors).
+You only need one line of code to give your mod a page in the window, and the wiki shows you [how to do it](https://github.com/IshiakiZ/ksp-keystone/wiki/For-mod-authors).
 
 ## Feedback
 
@@ -69,4 +69,4 @@ More in the [wiki](https://github.com/IshiakiZ/ksp-keystone/wiki).
 
 ## License
 
-[CC BY 4.0](LICENSE): use it, change it and share it, as long as you credit Ishiaki and link back here.
+[CC BY 4.0](LICENSE), so you can use it, change it and share it as long as you credit Ishiaki and link back here.
