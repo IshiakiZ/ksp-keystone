@@ -4,7 +4,7 @@ One window for your KSP mods: settings, updates and feedback. Press **Alt+K**.
 
 ![Keystone's window](src/Keystone/img/keystone.webp)
 
-**Download:** [0.16.0 (pre-release)](https://github.com/IshiakiZ/ksp-keystone/releases/latest) · [SpaceDock](https://spacedock.info/mod/4665)
+**Download:** [0.16.1 (pre-release)](https://github.com/IshiakiZ/ksp-keystone/releases/latest) · [SpaceDock](https://spacedock.info/mod/4665)
 
 ## What it does
 
@@ -15,9 +15,9 @@ One window for your KSP mods: settings, updates and feedback. Press **Alt+K**.
 * How much time each mod takes (needs Harmony)
 * Feedback that goes straight to me. My answer shows up in your game.
 
-New in the 0.16.0 pre-release:
+New in the 0.16 pre-releases:
 
-* Update buttons for pre-releases, and a button to go back to the last stable version
+* Update buttons for pre-releases, and a button to go back to the version before
 * **More mods:** other people's mods that go well with yours
 
 ## You need

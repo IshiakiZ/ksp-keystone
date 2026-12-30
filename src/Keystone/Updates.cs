@@ -58,8 +58,8 @@ namespace Keystone
                     if (Updater.Done(one)) { updDone.Add(one); continue; }
                     if (one.Behind) updNewer.Add(one);
                     if (one.PreNewer) updPre.Add(one);
-                    else if (one.OnPre) updBack.Add(one);
-                    if (Updater.CanUpdate(one, out string _)) updCan++;
+                    else if (one.OnPre && !one.Behind && !one.ByCkan) updBack.Add(one);
+                    if (Updater.InAll(one)) updCan++;
                 }
             }
 
@@ -113,6 +113,7 @@ namespace Keystone
             if (updBack.Count > 0)
             {
                 if (updNewer.Count + updPre.Count > 0) GUILayout.Space(6f);
+                else if (updDone.Count == 0 && !Online.Looking) { GUILayout.Label("Everything is up to date.", Small); GUILayout.Space(6f); }
                 Heading("On a pre-release (" + updBack.Count + ")");
                 foreach (Listed one in updBack) BackRow(one);
             }
@@ -122,7 +123,7 @@ namespace Keystone
                 Heading("Updated (" + updDone.Count + ")");
                 foreach (Listed one in updDone) DoneRow(one);
             }
-            if (updNewer.Count + updPre.Count + updBack.Count + updDone.Count == 0)
+            if (updNewer.Count + updPre.Count + updBack.Count + updDone.Count == 0 && !Online.Looking)
                 GUILayout.Label(!allowed.Value ? "Update checks are off."
                                 : updLooked == 0 ? "Not checked yet." : "Everything is up to date.", Small);
             GUILayout.EndVertical();
@@ -156,7 +157,8 @@ namespace Keystone
                 && GUILayout.Button(new GUIContent("Details", "Opens GitHub"), GUILayout.Width(62f)))
                 Application.OpenURL(one.LatestPage);
             GUILayout.EndHorizontal();
-            if (one.LatestWhat.Length > 0) GUILayout.Label(Safe(one.LatestWhat), Small);
+            // (beside its name the long ones did not fit on one line)
+            if (one.LatestPre || one.LatestWhat.Length > 0) GUILayout.Label((one.LatestPre ? "<color=#e0b050>Pre-release.</color> " : "") + Safe(one.LatestWhat), Small);
             string said = Updater.Said(one);
             if (said.Length > 0) GUILayout.Label(Safe(said), Small);
             else if (!can && cannot.Length > 0) GUILayout.Label("<color=#9a9a9a>" + Safe(cannot) + "</color>", Small);
@@ -193,7 +195,7 @@ namespace Keystone
             if (can)
             {
                 GUI.enabled = !Updater.Busy;
-                if (GUILayout.Button(new GUIContent("Go back to " + Safe(one.Latest), "The last stable version"), GUILayout.Width(Wide("Go back to 00.00.0"))))
+                if (GUILayout.Button(new GUIContent("Go back to " + Safe(one.Back), one.BackZipBytes > 0 ? Updater.Size(one.BackZipBytes) : ""), GUILayout.Width(Wide("Go back to 00.00.0"))))
                     Updater.Begin(this, one, false, true);
                 GUI.enabled = true;
             }

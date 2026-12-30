@@ -29,6 +29,7 @@ namespace Keystone
         static bool looking;
         static float lookedNowAt = -1000f;
         static DateTime githubResting = DateTime.MinValue;
+        static bool older;                          // (what is kept was learnt by another version of Keystone, which may not have looked for all of it: look again)
         static string state = "";
 
         static string File => Kit.Folder + "online.json";
@@ -49,6 +50,7 @@ namespace Keystone
             int at = 0;
             if (!(Json.Read(System.IO.File.ReadAllText(File), ref at) is Dictionary<string, object> kept)) return;
             if (!(kept.TryGetValue("mods", out object mods) && mods is Dictionary<string, object> each)) return;
+            older = Text(kept, "by") != Kit.Version;
             foreach (Listed one in list)
             {
                 if (!(each.TryGetValue(one.Id, out object found) && found is Dictionary<string, object> learnt)) continue;
@@ -58,6 +60,8 @@ namespace Keystone
                 one.LatestWhat = Text(learnt, "what");
                 one.Pre = Text(learnt, "pre"); one.PreWhat = Text(learnt, "preWhat"); one.PrePage = Text(learnt, "prePage"); one.PreZip = Text(learnt, "preZip");
                 if (long.TryParse(Text(learnt, "preZipBytes"), NumberStyles.Integer, CultureInfo.InvariantCulture, out long preBytes)) one.PreZipBytes = preBytes;
+                one.LatestPre = Text(learnt, "titledPre") == "yes"; one.Before = Text(learnt, "before"); one.BeforeZip = Text(learnt, "beforeZip"); one.Left = Text(learnt, "left");
+                if (long.TryParse(Text(learnt, "beforeZipBytes"), NumberStyles.Integer, CultureInfo.InvariantCulture, out long beforeBytes)) one.BeforeZipBytes = beforeBytes;
                 if (long.TryParse(Text(learnt, "at"), NumberStyles.Integer, CultureInfo.InvariantCulture, out long ticks) && ticks > 0) one.LatestAt = new DateTime(ticks, DateTimeKind.Utc);
             }
             if (kept.TryGetValue("state", out object said) && said is string words && state.Length == 0) state = words;
@@ -65,11 +69,14 @@ namespace Keystone
 
         static string Text(Dictionary<string, object> map, string key) => map.TryGetValue(key, out object value) && value is string s ? s : "";
 
+        /// <summary>What is known kept again (Updater, when the player goes back from a pre-release).</summary>
+        internal static void KeepNow() => Keep(Listing.All);
+
         static void Keep(IList<Listed> list)
         {
             try
             {
-                var s = new StringBuilder("{\n  \"state\": " + Json.Quote(state) + ",\n  \"mods\": {");
+                var s = new StringBuilder("{\n  \"state\": " + Json.Quote(state) + ",\n  \"by\": " + Json.Quote(older ? "" : Kit.Version) + ",\n  \"mods\": {");
                 bool first = true;
                 foreach (Listed one in list)
                 {
@@ -79,7 +86,9 @@ namespace Keystone
                      .Append(", \"zip\": ").Append(Json.Quote(one.LatestZip)).Append(", \"zipBytes\": \"").Append(one.LatestZipBytes.ToString(CultureInfo.InvariantCulture)).Append("\"")
                      .Append(", \"what\": ").Append(Json.Quote(one.LatestWhat))
                      .Append(", \"pre\": ").Append(Json.Quote(one.Pre)).Append(", \"preWhat\": ").Append(Json.Quote(one.PreWhat)).Append(", \"prePage\": ").Append(Json.Quote(one.PrePage))
-                     .Append(", \"preZip\": ").Append(Json.Quote(one.PreZip)).Append(", \"preZipBytes\": \"").Append(one.PreZipBytes.ToString(CultureInfo.InvariantCulture)).Append("\" }");
+                     .Append(", \"preZip\": ").Append(Json.Quote(one.PreZip)).Append(", \"preZipBytes\": \"").Append(one.PreZipBytes.ToString(CultureInfo.InvariantCulture)).Append("\"")
+                     .Append(", \"titledPre\": ").Append(Json.Quote(one.LatestPre ? "yes" : "")).Append(", \"before\": ").Append(Json.Quote(one.Before)).Append(", \"beforeZip\": ").Append(Json.Quote(one.BeforeZip))
+                     .Append(", \"beforeZipBytes\": \"").Append(one.BeforeZipBytes.ToString(CultureInfo.InvariantCulture)).Append("\", \"left\": ").Append(Json.Quote(one.Left)).Append(" }");
                     first = false;
                 }
                 s.Append("\n  }\n}\n");
@@ -110,16 +119,18 @@ namespace Keystone
             IList<Listed> list = Listing.All;
             var due = new List<Listed>();
             foreach (Listed one in list)
-                if ((Address(one.Remote).Length > 0 || one.GitHub.Length > 0) && (now || (DateTime.UtcNow - one.LatestAt).TotalHours > Hours)) due.Add(one);
+                if ((Address(one.Remote).Length > 0 || one.GitHub.Length > 0) && (now || older || (DateTime.UtcNow - one.LatestAt).TotalHours > Hours)) due.Add(one);
+            bool every = due.Count > 0;
             int done = 0, newer = 0, tests = 0, failed = 0;
             foreach (Listed one in due)
             {
-                if (!Allowed) break;                                        // (switched off half way: stop)
+                if (!Allowed) { every = false; break; }                     // (switched off half way: stop)
                 state = "Checking " + (done + 1) + " of " + due.Count;
                 string latest = "", notes = "", page = "", from = "", zip = "", what = "";
                 string pre = "", preWhat = "", prePage = "", preZip = "";
-                long zipBytes = 0, preZipBytes = 0;
-                bool heard = false, olderOnly = false;
+                long zipBytes = 0, preZipBytes = 0, beforeZipBytes = 0;
+                string before = "", beforeZip = "";
+                bool heard = false, olderOnly = false, titled = false;
                 // Its .version file as its makers keep it online.
                 string remote = Address(one.Remote);
                 if (remote.Length > 0)
@@ -155,7 +166,7 @@ namespace Keystone
                             {
                                 // (newest first: the first that is not a prerelease is what GitHub calls its latest release, and the
                                 // first prerelease is the newest one)
-                                Dictionary<string, object> full = null, test = null;
+                                Dictionary<string, object> full = null, test = null, back = null;
                                 foreach (object item in releases)
                                 {
                                     if (!(item is Dictionary<string, object> release) || Text(release, "draft") == "true" || Text(release, "tag_name").Length == 0) continue;
@@ -165,7 +176,9 @@ namespace Keystone
                                     if (MadeBeforeThisGame(Text(release, "published_at"))) { olderOnly = true; continue; }
                                     if (Text(release, "prerelease") == "true") { if (test == null) test = release; }
                                     else if (full == null) full = release;
-                                    if (full != null && test != null) break;
+                                    // (since 0.16.1: one whose title says it is a pre-release: the newest release before it of an older line, 0.14.4 for 0.15.1)
+                                    else if (back == null && SaysPre(Text(full, "name")) && Updater.OlderLine(Text(release, "tag_name"), Text(full, "tag_name"))) back = release;
+                                    if (full != null && test != null && (back != null || !SaysPre(Text(full, "name")))) break;
                                 }
                                 if (full != null)
                                 {
@@ -175,6 +188,8 @@ namespace Keystone
                                     what = What(Text(full, "body"), Text(full, "name"), one.Name, tag);
                                     page = Text(full, "html_url");
                                     zip = ZipOf(full, one, out zipBytes);
+                                    titled = SaysPre(Text(full, "name"));
+                                    if (back != null) { before = Text(back, "tag_name"); beforeZip = ZipOf(back, one, out beforeZipBytes); }
                                     heard = true;
                                 }
                                 // (a prerelease, only if it is newer than the latest release: an old test of a version since released is not one)
@@ -204,6 +219,7 @@ namespace Keystone
                     one.Latest = Strip(latest); one.LatestNotes = notes; one.LatestPage = page; one.LatestFrom = from; one.LatestAt = DateTime.UtcNow;
                     one.LatestZip = zip; one.LatestZipBytes = zipBytes; one.LatestWhat = what;
                     one.Pre = Strip(pre); one.PreWhat = preWhat; one.PrePage = prePage; one.PreZip = preZip; one.PreZipBytes = preZipBytes;
+                    one.LatestPre = titled; one.Before = Strip(before); one.BeforeZip = beforeZip; one.BeforeZipBytes = beforeZipBytes;
                     if (one.Behind) newer++;
                     else if (one.PreNewer) tests++;
                 }
@@ -213,6 +229,7 @@ namespace Keystone
                     + (newer == 0 ? ": up to date" : newer == 1 ? ": 1 update" : ": " + newer + " updates")
                     + (tests > 0 ? ", " + tests + (tests == 1 ? " pre-release" : " pre-releases") : "") + (failed > 0 ? ", " + failed + " failed" : "")
                     + (DateTime.UtcNow < githubResting ? " (GitHub is busy, try again in an hour)" : "");
+            if (every) older = false;
             Keep(list);
             looking = false;
         }
@@ -289,6 +306,13 @@ namespace Keystone
             string major = Text(parts, "MAJOR"), minor = Text(parts, "MINOR"), patch = Text(parts, "PATCH"), build = Text(parts, "BUILD");
             if (major.Length == 0) return "";
             return major + "." + (minor.Length > 0 ? minor : "0") + (patch.Length > 0 ? "." + patch : "") + (build.Length > 0 && build != "0" ? "." + build : "");
+        }
+
+        /// <summary>(Since 0.16.1) Whether a release's title calls it a pre-release: "Keystone 0.16.0 (prerelease)".</summary>
+        static bool SaysPre(string title)
+        {
+            string t = (title ?? "").Replace("-", "").Replace(" ", "");
+            return t.IndexOf("(prerelease)", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         static string Strip(string version)

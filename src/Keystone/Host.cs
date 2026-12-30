@@ -116,7 +116,7 @@ namespace Keystone
             set
             {
                 bool was = open;
-                open = value;
+                open = value; if (open && !was) away = false;
                 if (!open) { Unlock(); Hotkey.Choosing = null; if (Meter.Best != null && Meter.Best.Running) measure = -1; }
                 if (open && !was) Online.Look(this, false);
                 if (button != null)
@@ -137,6 +137,7 @@ namespace Keystone
             drawing.enabled = false;
             Kept(true);
             Camera.onPreCull += BeforeDrawing;
+            GameEvents.onHideUI.Add(PutAway); GameEvents.onShowUI.Add(BroughtBack);
             Kit.OnlineSwitch.Changed += OnlineChanged;
         }
 
@@ -144,6 +145,11 @@ namespace Keystone
         {
             if (Kit.OnlineSwitch.Value && open) Online.Look(this, false);
         }
+
+        // (put away with the game's own interface, by F2 or for a picture)
+        bool away;
+        void PutAway() { away = true; }
+        void BroughtBack() { away = false; }
 
         int filmed = -1;
 
@@ -164,6 +170,7 @@ namespace Keystone
         void OnDestroy()
         {
             Camera.onPreCull -= BeforeDrawing;
+            GameEvents.onHideUI.Remove(PutAway); GameEvents.onShowUI.Remove(BroughtBack);
             Kit.OnlineSwitch.Changed -= OnlineChanged;
             foreach (Mod mod in Kit.All()) mod.SaveIfDue(true);
             Unlock();
@@ -219,8 +226,8 @@ namespace Keystone
             Reports.Frame(this);
             Letters.Frame(this);
             bool loading = HighLogic.LoadedScene == GameScenes.LOADING || HighLogic.LoadedScene == GameScenes.LOADINGBUFFER;
-            Pointer(open && !loading && Kit.Mods.Count > 0 && drawnHigh > 0f);
-            if (loading) return;
+            Pointer(open && !away && !loading && Kit.Mods.Count > 0 && drawnHigh > 0f);
+            if (loading) { away = false; return; }
             Engines.Ahead();
             if (Kit.WindowKey.Pressed) Open = !open;
             // (measuring is begun and ended here, outside the window's drawing: setting it up wraps that drawing's own methods too)
@@ -245,7 +252,7 @@ namespace Keystone
 
         void Draw()
         {
-            if (!open || Kit.Mods.Count == 0) return;
+            if (!open || away || Kit.Mods.Count == 0) return;
             if (HighLogic.LoadedScene == GameScenes.LOADING || HighLogic.LoadedScene == GameScenes.LOADINGBUFFER) return;
             if (HighLogic.Skin != null) GUI.skin = HighLogic.Skin;
             // A key being chosen for one of the keys on a page: the key pressed is for that, and for nothing else.
@@ -259,7 +266,8 @@ namespace Keystone
             if (window.x < 0f) window.x = Mathf.Max(0f, 0.5f * (wide - Width) - 140f);
             // (kept on the screen: all of it, where it fits)
             window.x = Mathf.Clamp(window.x, 0f, Mathf.Max(0f, wide - Width));
-            window.y = Mathf.Clamp(window.y, 0f, Mathf.Max(0f, high - Mathf.Min(drawnHigh, high)));
+            // (no taller than its part that scrolls lets it be: a page's first drawing is as tall as all of it, and the window was moved up for that and left there)
+            window.y = Mathf.Clamp(window.y, 0f, Mathf.Max(0f, high - Mathf.Min(drawnHigh, Mathf.Min(high, chrome + room))));
             // How tall it is to be is found afresh in every laying out (a height of nought asks for that): what is in it
             // changes from page to page. In the laying out only. Asked in every event, as it first was, the nought came
             // back as the window's height in every frame in which the game had itself moved the window (its own dragging,
@@ -357,7 +365,7 @@ namespace Keystone
                 if (going)
                 {
                     shown = wanted; going = false;
-                    pageScroll = Vector2.zero; pageHigh = 0f;
+                    pageScroll = Vector2.zero; pageHigh = room + 2f;     // (taken for a long one until it has been measured)
                     Hotkey.Choosing = null;
                     if (GUI.GetNameOfFocusedControl() != SearchName) GUIUtility.keyboardControl = 0;
                 }
@@ -851,7 +859,7 @@ namespace Keystone
 
         static void Badges(Listed one, StringBuilder s)
         {
-            if (one.Behind) s.Append("  <size=11><color=#86d086>update: ").Append(Safe(one.Latest)).Append("</color></size>");
+            if (one.Behind) s.Append("  <size=11><color=#86d086>update: ").Append(Safe(one.Latest)).Append("</color>").Append(one.LatestPre ? "<color=#e0b050> pre-release</color>" : "").Append("</size>");
             // (since 0.13.0: a newer release its makers marked a prerelease, to try on its page)
             if (one.PreNewer) s.Append("  <size=11><color=#e0b050>pre-release: ").Append(Safe(one.Pre)).Append("</color></size>");
             // (since 0.9.0: errors its own code has logged this run)
@@ -895,7 +903,7 @@ namespace Keystone
             // (and with a newer version out: what is new in it in a few words, as its makers put it for Keystone; since 0.13.0
             // those words and no more, where it was the first line of its notes)
             string news = "";
-            if (one.Behind && one.LatestWhat.Length > 0) news = "\nNew in " + one.Latest + ": " + one.LatestWhat;
+            if (one.Behind && one.LatestWhat.Length > 0) news = "\nNew in " + one.Latest + ": " + one.LatestWhat + (one.LatestPre ? " (pre-release, may have bugs)" : "");
             if (one.PreNewer) news += "\nPre-release " + one.Pre + (one.PreWhat.Length > 0 ? ": " + one.PreWhat : "") + " (may have bugs)";
             // (and the last error its own code logged, if any: the whole of it is in KSP.log)
             string error = mod != null && mod.Errors > 0 ? "\nLast error: " + Short(mod.LastError, 120) : "";
@@ -1236,6 +1244,7 @@ namespace Keystone
                 string newest = one.Behind ? "<color=#86d086>Update available: " + Safe(one.Latest) + "</color>"
                     // (since 0.13.0: the pre-release itself, put in by Keystone or by hand)
                     : one.Pre.Length > 0 && Listing.Newer(Online.Core(one.Pre), one.Version) == 0 ? "<color=#e0b050>Pre-release</color>"
+                    : one.LatestPre && Listing.Newer(one.Latest, one.Version) == 0 ? "Up to date  <color=#e0b050>pre-release</color>"
                     : "Up to date";
                 GUILayout.BeginHorizontal();
                 GUILayout.Label(newest, Small);
@@ -1260,6 +1269,7 @@ namespace Keystone
                             Updater.Begin(this, one);
                         GUI.enabled = true;
                         if (updating.Length > 0) GUILayout.Label(Safe(updating), Small);
+                        else if (one.LatestPre) GUILayout.Label("<color=#e0b050>Pre-release, may have bugs</color>", Small);
                         GUILayout.EndHorizontal();
                     }
                     else if (cannot.Length > 0) GUILayout.Label("<color=#9a9a9a>" + Safe(cannot) + "</color>", Small);
@@ -1295,13 +1305,13 @@ namespace Keystone
                     {
                         GUILayout.BeginHorizontal();
                         GUI.enabled = !Updater.Busy;
-                        if (GUILayout.Button(new GUIContent("Go back to " + Safe(one.Latest), "The last stable version"), GUILayout.Width(150f)))
+                        if (GUILayout.Button(new GUIContent("Go back to " + Safe(one.Back), "Download" + (one.BackZipBytes > 0 ? " (" + Updater.Size(one.BackZipBytes) + ")" : "")), GUILayout.Width(150f)))
                             Updater.Begin(this, one, false, true);
                         GUI.enabled = true;
                         if (updatingPre.Length > 0 && !one.PreNewer) GUILayout.Label(Safe(updatingPre), Small);
                         GUILayout.EndHorizontal();
                     }
-                    else if (cannotBack.Length > 0 && !one.PreNewer) GUILayout.Label("<color=#9a9a9a>" + Safe(cannotBack) + "</color>", Small);
+                    else if (cannotBack.Length > 0 && !one.PreNewer && !one.Behind) GUILayout.Label("<color=#9a9a9a>" + Safe(cannotBack) + "</color>", Small);
                 }
             }
             else if (one.Remote.Length > 0 || one.GitHub.Length > 0)

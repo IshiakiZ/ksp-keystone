@@ -61,6 +61,16 @@ namespace Keystone
         /// </summary>
         public string Pre = "", PreWhat = "", PrePage = "", PreZip = "";
         public long PreZipBytes;
+        /// <summary>
+        /// (Since 0.16.1) The newest release
+        /// says "(prerelease)" in its title, though GitHub has it as any other; and the release to go back to from it, the
+        /// newest of an older line (0.14.4 for 0.15.0 and for 0.15.1), with its download ("" if there is none).
+        /// </summary>
+        public bool LatestPre;
+        public string Before = "", BeforeZip = "";
+        public long BeforeZipBytes;
+        /// <summary>(Since 0.16.1) The pre-release the player went back from: "Update all" leaves the mod where it is until there is a newer one.</summary>
+        public string Left = "";
         /// <summary>Its libraries as the game has them (for whoever wants to know more: what they cost, for one).</summary>
         public readonly List<Assembly> Assemblies = new List<Assembly>();
 
@@ -74,8 +84,14 @@ namespace Keystone
         /// <summary>(Since 0.13.0) A prerelease newer than what is installed and than the newest release is known to be out.</summary>
         public bool PreNewer => Pre.Length > 0 && Listing.Newer(Online.Core(Pre), Version) > 0 && (Latest.Length == 0 || Listing.Newer(Online.Core(Pre), Latest) > 0);
 
-        /// <summary>(Since 0.16.0) What is installed is a pre-release, newer than its newest release that is not one.</summary>
-        public bool OnPre => Latest.Length > 0 && Pre.Length > 0 && Listing.Newer(Version, Latest) > 0 && Listing.Newer(Online.Core(Pre), Version) >= 0;
+        /// <summary>(Since 0.16.0) What is installed is a pre-release with a version to go back to (Back): one marked so on GitHub, newer than its newest release, or one that says so in its title.</summary>
+        public bool OnPre => Marked || Titled;
+        bool Marked => Latest.Length > 0 && Pre.Length > 0 && Listing.Newer(Version, Latest) > 0 && Listing.Newer(Online.Core(Pre), Version) >= 0;
+        bool Titled => LatestPre && Before.Length > 0 && Listing.Newer(Version, Before) > 0 && Listing.Newer(Latest, Version) >= 0;
+        /// <summary>The version to go back to from it, and its download.</summary>
+        public string Back => Marked ? Latest : Before;
+        public string BackZip => Marked ? LatestZip : BeforeZip;
+        public long BackZipBytes => Marked ? LatestZipBytes : BeforeZipBytes;
 
         /// <summary>Whether something it needs is missing.</summary>
         public bool Missing

@@ -118,8 +118,8 @@ namespace Keystone
             if (one == null || !one.OnPre) return false;
             if (done.Contains(one.Id)) { why = Said(one); return false; }
             if (one.ByCkan) return false;
-            if (one.LatestZip.Length == 0 || !FromItsRepository(one, one.LatestZip) || OwnFolders(one).Count == 0) { why = "Get " + one.Latest + " from its GitHub page."; return false; }
-            string by = NeededBy(one, one.Latest);
+            if (one.BackZip.Length == 0 || !FromItsRepository(one, one.BackZip) || OwnFolders(one).Count == 0) { why = "Get " + one.Back + " from its GitHub page."; return false; }
+            string by = NeededBy(one, one.Back);
             if (by.Length > 0) { why = by + " needs this version."; return false; }
             return true;
         }
@@ -155,6 +155,13 @@ namespace Keystone
             return neededBy[key] = by;
         }
 
+        /// <summary>(Since 0.16.1) Whether a version is of an older line than another: by their first two numbers (0.14.4 and 0.15.1).</summary>
+        internal static bool OlderLine(string version, string than)
+        {
+            int[] a = Two(version), b = Two(than);
+            return a[0] < b[0] || a[0] == b[0] && a[1] < b[1];
+        }
+
         /// <summary>A version's first two numbers.</summary>
         static int[] Two(string version)
         {
@@ -171,14 +178,17 @@ namespace Keystone
         public static void Begin(MonoBehaviour host, Listed one, bool pre = false, bool goBack = false)
         {
             if (Busy || host == null || !(goBack ? CanGoBack(one, out string _) : pre ? CanUpdatePre(one, out string _) : CanUpdate(one, out string _))) return;
-            host.StartCoroutine(Run(one, pre && !goBack));
+            host.StartCoroutine(Run(one, pre && !goBack, goBack));
         }
 
-        /// <summary>Of the mods listed, those that could be brought up to their newest releases from here (CanUpdate).</summary>
+        /// <summary>(Since 0.16.1) Whether "Update all" takes this one: not to a pre-release the player went back from.</summary>
+        public static bool InAll(Listed one) => CanUpdate(one, out string _) && (one.Left.Length == 0 || Listing.Newer(one.Latest, one.Left) > 0);
+
+        /// <summary>Of the mods listed, those "Update all" brings up to their newest releases (InAll).</summary>
         public static List<Listed> Updatable(IList<Listed> all)
         {
             var list = new List<Listed>();
-            if (all != null) foreach (Listed one in all) if (CanUpdate(one, out string _)) list.Add(one);
+            if (all != null) foreach (Listed one in all) if (InAll(one)) list.Add(one);
             return list;
         }
 
@@ -221,11 +231,11 @@ namespace Keystone
             allBusy = false;
         }
 
-        static IEnumerator Run(Listed one, bool pre = false)
+        static IEnumerator Run(Listed one, bool pre = false, bool back = false)
         {
             busy = true;
-            string id = one.Id, version = pre ? one.Pre : one.Latest, address = pre ? one.PreZip : one.LatestZip;
-            long bytes = pre ? one.PreZipBytes : one.LatestZipBytes;
+            string id = one.Id, version = back ? one.Back : pre ? one.Pre : one.Latest, address = back ? one.BackZip : pre ? one.PreZip : one.LatestZip;
+            long bytes = back ? one.BackZipBytes : pre ? one.PreZipBytes : one.LatestZipBytes;
             said[id] = "Downloading" + (bytes > 0 ? " " + Size(bytes) : "") + "...";
             byte[] zip = null;
             using (UnityWebRequest ask = UnityWebRequest.Get(address))
@@ -242,6 +252,7 @@ namespace Keystone
             {
                 said[id] = Put(one, version, zip);
                 done.Add(id);
+                if (back || one.Left.Length > 0) { one.Left = back ? one.Latest : ""; Online.KeepNow(); }
             }
             catch (Exception ex)
             {
