@@ -49,10 +49,10 @@ namespace Keystone
         {
             if (Event.current.type == EventType.Layout && asked != 0) { Do(asked); asked = 0; }
             GUILayout.Space(6f);
-            GUILayout.Label(new GUIContent("<b>Share your settings</b>", "Every mod's settings as a code: copy it, paste it into a message, and whoever you give it to pastes it here to have their mods set as yours. The code names each mod it was made with, so that they are told of any they have not got, and where to get them."), Host.Rich);
+            GUILayout.Label("<b>Share settings</b>", Host.Rich);
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button(new GUIContent("Copy a code", "A code of every mod's settings as they are now, copied, to paste wherever you like (your keys are left out: they are yours)."), GUILayout.Width(110f))) asked = 1;
-            if (GUILayout.Button(new GUIContent("Paste a code", "Reads a code someone gave you from what you last copied, and says what using it would do: nothing is changed yet."), GUILayout.Width(110f))) asked = 2;
+            if (GUILayout.Button(new GUIContent("Copy code", "Your settings as a code for a friend"), GUILayout.Width(110f))) asked = 1;
+            if (GUILayout.Button(new GUIContent("Paste code", "Use a code you copied"), GUILayout.Width(110f))) asked = 2;
             GUILayout.EndHorizontal();
             if (madeSaid.Length > 0)
             {
@@ -66,11 +66,11 @@ namespace Keystone
                 foreach (KeyValuePair<string, string> one in missing)
                 {
                     if (one.Value.Length == 0) continue;
-                    if (GUILayout.Button(new GUIContent("Get " + one.Key, "Opens " + one.Value + " in your web browser."), GUILayout.ExpandWidth(false))) Application.OpenURL(one.Value);
+                    if (GUILayout.Button(new GUIContent("Get " + one.Key, "Opens GitHub"), GUILayout.ExpandWidth(false))) Application.OpenURL(one.Value);
                 }
                 GUILayout.BeginHorizontal();
-                if (GUILayout.Button(new GUIContent("Use it", "Your mods set as the code has them, and their other settings put back as installed: your own settings are kept as a set first, under Sets of settings."), GUILayout.Width(110f))) asked = 3;
-                if (GUILayout.Button(new GUIContent("Forget it", "Nothing changed."), GUILayout.Width(110f))) asked = 4;
+                if (GUILayout.Button(new GUIContent("Use it", "Your own settings are saved as a preset first"), GUILayout.Width(110f))) asked = 3;
+                if (GUILayout.Button("Cancel", GUILayout.Width(110f))) asked = 4;
                 GUILayout.EndHorizontal();
             }
             if (usedSaid.Length > 0) GUILayout.Label(usedSaid, Host.Small);
@@ -81,14 +81,14 @@ namespace Keystone
             switch (what)
             {
                 case 1:
-                    made = Code(out int mods, out int changed);
+                    made = Code(out int _, out int _);
                     GUIUtility.systemCopyBuffer = made;
-                    madeSaid = "Copied: a code of " + made.Length + " letters, for " + mods + (mods == 1 ? " mod" : " mods") + " and " + changed + (changed == 1 ? " setting" : " settings") + " not as installed. Paste it wherever you like.";
+                    madeSaid = "Copied. Paste it to a friend.";
                     break;
                 case 2:
-                    read = Read(GUIUtility.systemCopyBuffer ?? "", out string why, out string keystone);
+                    read = Read(GUIUtility.systemCopyBuffer ?? "", out string why, out string _);
                     usedSaid = "";
-                    pastedSaid = read == null ? why : Preview(read, keystone);
+                    pastedSaid = read == null ? why : Preview(read);
                     break;
                 case 3:
                     if (read != null) usedSaid = Use(read);
@@ -194,7 +194,7 @@ namespace Keystone
         {
             why = ""; keystone = "";
             int start = (code ?? "").IndexOf(Prefix, StringComparison.Ordinal);
-            if (start < 0) { why = "What you last copied is not a code of settings (a code begins KS1). Copy the code, then press Paste a code."; return null; }
+            if (start < 0) { why = "No code copied. Copy one that starts with KS1 first."; return null; }
             // (A message may break a code over lines, and put words after it: the code is taken with its pieces joined, and failing
             // that with the last piece left off, and the last two, and so on, until one reads to its end. Quotes and the like round
             // it are left out.)
@@ -222,8 +222,7 @@ namespace Keystone
             }
             if (text == null)
             {
-                why = readSome ? "That code is cut short: the end of it was lost in the copying. Copy the whole of it again."
-                               : "That code cannot be read: some of it was lost in the copying, or it was made by a later Keystone. Copy the whole of it again.";
+                why = readSome ? "The code is cut off. Copy all of it." : "Can't read this code. Copy all of it, or update Keystone.";
                 return null;
             }
             var list = new List<InCode>();
@@ -245,13 +244,13 @@ namespace Keystone
                 int eq = line.IndexOf('=');
                 if (current != null && eq > 0) current.Values.Add(new KeyValuePair<string, string>(line.Substring(0, eq), line.Substring(eq + 1)));
             }
-            if (!ended) { why = "That code is cut short: the end of it was lost in the copying. Copy the whole of it again."; return null; }
-            if (list.Count == 0) { why = "That code has no mods in it."; return null; }
+            if (!ended) { why = "The code is cut off. Copy all of it."; return null; }
+            if (list.Count == 0) { why = "The code is empty."; return null; }
             return list;
         }
 
         /// <summary>What using a code would do, in words, before anything is changed; and the mods it names that are not here, kept for their buttons.</summary>
-        static string Preview(List<InCode> code, string keystone)
+        static string Preview(List<InCode> code)
         {
             missing.Clear();
             int here = 0, changes = 0;
@@ -260,25 +259,22 @@ namespace Keystone
             var otherVersions = new List<string>();
             foreach (InCode c in code)
             {
-                changes += c.Values.Count;
                 string what = c.Name + (c.Version.Length > 0 ? " " + c.Version : "");
                 Mod m = Kit.Find(c.Name);
                 if (m != null)
                 {
-                    here++;
-                    if (c.Version.Length > 0 && m.Version != c.Version) otherVersions.Add(c.Name + " (the code's " + c.Version + ", yours " + m.Version + ")");
+                    here++; changes += c.Values.Count;
+                    if (c.Version.Length > 0 && m.Version != c.Version) otherVersions.Add(c.Name + " (" + c.Version + ", you have " + m.Version + ")");
                     continue;
                 }
                 if (c.Values.Count > 0) needed.Add(what); else also.Add(what);
                 missing.Add(new KeyValuePair<string, string>(what, Repository(c.GitHub) ? "https://github.com/" + c.GitHub : ""));
             }
             var said = new StringBuilder();
-            said.Append("A code of ").Append(code.Count).Append(code.Count == 1 ? " mod's settings" : " mods' settings").Append(", ").Append(changes).Append(changes == 1 ? " of them" : " of them").Append(" not as installed");
-            if (keystone.Length > 0) said.Append(" (made with Keystone ").Append(keystone).Append(")");
-            said.Append(". Used, it sets ").Append(here).Append(here == 1 ? " of your mods" : " of your mods").Append(" as it has them; your own settings are kept as a set first.");
-            if (needed.Count > 0) said.Append("\n<color=#ff8a70>Needed for these settings, and not installed here: ").Append(string.Join(", ", needed.ToArray())).Append(". Their settings are left out: install them and use the code again to have those too.</color>");
-            if (also.Count > 0) said.Append("\n<color=#e0b050>Also in the game it was made in, as installed, and not installed here: ").Append(string.Join(", ", also.ToArray())).Append(".</color>");
-            if (otherVersions.Count > 0) said.Append("\nMade with other versions: ").Append(string.Join(", ", otherVersions.ToArray())).Append(". A setting your version does not have is left out.");
+            said.Append(changes).Append(changes == 1 ? " setting" : " settings").Append(" for ").Append(here).Append(here == 1 ? " mod" : " mods").Append(" you have.");
+            if (needed.Count > 0) said.Append("\n<color=#ff8a70>Missing: ").Append(string.Join(", ", needed.ToArray())).Append("</color>");
+            if (also.Count > 0) said.Append("\n<color=#e0b050>They also had: ").Append(string.Join(", ", also.ToArray())).Append("</color>");
+            if (otherVersions.Count > 0) said.Append("\nDifferent versions: ").Append(string.Join(", ", otherVersions.ToArray()));
             return said.ToString();
         }
 
@@ -286,15 +282,14 @@ namespace Keystone
         static string Use(List<InCode> code)
         {
             // (to the second: a second code used within the minute must not write its own "before" over the first's)
-            string name = "Mine " + DateTime.Now.ToString("MM-dd HH-mm-ss", Plain);
+            string name = "My settings " + DateTime.Now.ToString("MM-dd HH-mm-ss", Plain);
             string kept = Kit.Keep(name);
-            bool keptOk = kept.StartsWith("Kept", StringComparison.Ordinal);
-            int changed = 0, mods = 0, left = 0;
+            bool keptOk = kept.StartsWith("Saved", StringComparison.Ordinal);
+            int changed = 0;
             foreach (InCode c in code)
             {
                 Mod m = Kit.Find(c.Name);
                 if (m == null) continue;
-                int before = changed;
                 var values = new Dictionary<string, string>();
                 foreach (KeyValuePair<string, string> kv in c.Values) values[kv.Key] = kv.Value;
                 foreach (Setting setting in m.Settings)
@@ -307,19 +302,10 @@ namespace Keystone
                     }
                     else if (!setting.AsInstalled) { setting.Reset(); changed++; }
                 }
-                left += values.Count;
-                if (changed > before) mods++;
             }
             var said = new StringBuilder();
-            said.Append(changed == 0 ? "Your mods were set as the code has them already." : changed + (changed == 1 ? " setting" : " settings") + " changed in " + mods + (mods == 1 ? " mod" : " mods") + ", as the code has them.");
-            if (left > 0) said.Append(" ").Append(left).Append(left == 1 ? " setting in it is not in your versions, and was left out." : " settings in it are not in your versions, and were left out.");
-            said.Append(keptOk ? " Your own were kept first as the set \"" + name + "\" (Sets of settings, above: Put back)." : " (Your own could not be kept first: " + kept + ")");
-            if (missing.Count > 0)
-            {
-                var names = new List<string>();
-                foreach (KeyValuePair<string, string> one in missing) names.Add(one.Key);
-                said.Append(" Not installed here, so left out: ").Append(string.Join(", ", names.ToArray())).Append(".");
-            }
+            said.Append(changed == 0 ? "Nothing to change." : changed + (changed == 1 ? " setting changed." : " settings changed."));
+            said.Append(keptOk ? " Your own are saved as \"" + name + "\"." : " " + kept);
             return said.ToString();
         }
 
@@ -337,7 +323,7 @@ namespace Keystone
         {
             List<InCode> got = Read(code, out string why, out string keystone);
             if (got == null) return why;
-            string said = Preview(got, keystone);
+            string said = Preview(got);
             foreach (KeyValuePair<string, string> one in missing) said += "\n(Get " + one.Key + ": " + (one.Value.Length > 0 ? one.Value : "no button") + ")";
             return said;
         }
@@ -347,7 +333,7 @@ namespace Keystone
         {
             List<InCode> got = Read(code, out string why, out string keystone);
             if (got == null) return why;
-            Preview(got, keystone);
+            Preview(got);
             return Use(got);
         }
 #endif

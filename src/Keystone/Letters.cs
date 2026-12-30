@@ -50,9 +50,9 @@ namespace Keystone
             if (all.Count == 0) return;
             int answers = 0;
             foreach (Letters.Letter one in all) answers += one.Answers.Count;
-            string words = "Your messages (" + all.Count.ToString(CultureInfo.InvariantCulture) + ")" + (answers > 0 ? ", " + (answers == 1 ? "one answer" : answers.ToString(CultureInfo.InvariantCulture) + " answers") : "");
+            string words = "Your messages (" + all.Count.ToString(CultureInfo.InvariantCulture) + ")" + (answers > 0 ? ", " + (answers == 1 ? "1 reply" : answers.ToString(CultureInfo.InvariantCulture) + " replies") : "");
             GUILayout.BeginHorizontal();
-            bool show = GUILayout.Toggle(lettersShown, new GUIContent(words, "What you have sent from here, and the author's answers."), GUI.skin.button, GUILayout.Width(Wide(words)));
+            bool show = GUILayout.Toggle(lettersShown, words, GUI.skin.button, GUILayout.Width(Wide(words)));
             if (show != lettersShown) lettersWanted = show ? 1 : 0;
             GUILayout.FlexibleSpace();
             GUILayout.EndHorizontal();
@@ -67,17 +67,17 @@ namespace Keystone
                 {
                     GUILayout.Label("<color=#9fd89f><b>" + Letters.Author + "</b></color>  <size=11><color=#9a9a9a>" + Letters.Day(answer.At) + "</color></size>\n" + Safe(answer.Words), Rich);
                     foreach (string link in answer.Links)
-                        if (GUILayout.Button(new GUIContent(Letters.Short(link, 60), "Opens " + link + " in your web browser."), GUILayout.ExpandWidth(false))) Application.OpenURL(link);
+                        if (GUILayout.Button(new GUIContent(Letters.Short(link, 60), link), GUILayout.ExpandWidth(false))) Application.OpenURL(link);
                 }
                 GUILayout.BeginHorizontal();
-                if (one.Answers.Count == 0) GUILayout.Label(one.Lost ? "The author's inbox no longer has it." : "No answer yet.", Small, GUILayout.ExpandWidth(false));
+                if (one.Answers.Count == 0) GUILayout.Label(one.Lost ? "Deleted" : "No reply yet", Small, GUILayout.ExpandWidth(false));
                 GUILayout.FlexibleSpace();
-                if (!one.Lost && GUILayout.Button(new GUIContent("Write back", "Write another message that goes on from this one: the author sees the two together."), GUILayout.Width(Wide("Write back")))) backWanted = one;
-                if (GUILayout.Button(new GUIContent("Forget it", "Taken out of this list, with its answers, and none is looked for any more. (What you sent stays with the author.)"), GUILayout.Width(Wide("Forget it")))) forgetWanted = one;
+                if (!one.Lost && GUILayout.Button("Reply", GUILayout.Width(Wide("Reply")))) backWanted = one;
+                if (GUILayout.Button(new GUIContent("Remove", "Only from this list"), GUILayout.Width(Wide("Remove")))) forgetWanted = one;
                 GUILayout.EndHorizontal();
             }
             GUILayout.Space(2f);
-            bool on = GUILayout.Toggle(Letters.On, new GUIContent("Look for answers when the game starts", "Keystone then asks the author's inbox at batch-ly.com, once each time the game starts and only while there is a message of yours in this list."));
+            bool on = GUILayout.Toggle(Letters.On, "Check for replies when the game starts");
             if (on != Letters.On) answersWanted = on ? 1 : 0;
             if (Letters.State.Length > 0) GUILayout.Label(Letters.State, Small);
             GUILayout.Space(8f);
@@ -239,7 +239,7 @@ namespace Keystone
                 int fresh = Heard(text, about, told);
                 if (fresh < 0)
                 {
-                    State = "<color=#9a9a9a>The author's inbox could not be asked for answers (" + Host.Safe(ask.error ?? "it said something else") + "): it is asked again the next time the game starts.</color>";
+                    State = "<color=#9a9a9a>Couldn't check for replies</color>";
                     Kit.Log("Keystone", "answers not asked for: " + (ask.error ?? "the inbox said something else"));
                 }
                 else
@@ -295,13 +295,13 @@ namespace Keystone
             var buttons = new List<DialogGUIBase>
             {
                 new DialogGUIButton("Close", () => Seen(host, answer), true),
-                new DialogGUIButton("Write back", () => { Seen(host, answer); if (host != null) host.ShowLetters(one); }, true),
+                new DialogGUIButton("Reply", () => { Seen(host, answer); if (host != null) host.ShowLetters(one); }, true),
             };
-            if (more) buttons.Add(new DialogGUIButton(answer.Links.Length > 0 && words.Length == answer.Words.Length ? "Show its links" : "Read all of it", () => { Seen(host, answer); if (host != null) host.ShowLetters(null); }, true));
+            if (more) buttons.Add(new DialogGUIButton(answer.Links.Length > 0 && words.Length == answer.Words.Length ? "Show links" : "Read all", () => { Seen(host, answer); if (host != null) host.ShowLetters(null); }, true));
             box = PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
                 new MultiOptionDialog("KeystoneAnswer",
-                    "You wrote about " + Host.Safe(one.About) + " on " + Day(one.Sent) + ":\n<color=#a8b0b8><i>" + Host.Safe(Short(one.Words, 160).Replace('\n', ' ')) + "</i></color>\n\n<b>" + Author + " answers:</b>\n" + Host.Safe(words) + "\n",
-                    "An answer to your message", HighLogic.UISkin, 460f, buttons.ToArray()),
+                    "You, " + Day(one.Sent) + ":\n<color=#a8b0b8><i>" + Host.Safe(Short(one.Words, 160).Replace('\n', ' ')) + "</i></color>\n\n<b>" + Author + ":</b>\n" + Host.Safe(words) + "\n",
+                    Host.Safe(one.About), HighLogic.UISkin, 460f, buttons.ToArray()),
                 false, HighLogic.UISkin);
             if (box == null) boxAnswer = null;
         }

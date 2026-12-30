@@ -213,6 +213,57 @@ namespace Keystone
         /// <summary>The camera is looking at a set of the caller's own this frame, not at the world (see Indoors).</summary>
         public static void KeepIndoors() => indoorsFrame = Time.frameCount;
 
+        /// <summary>
+        /// (Since 0.16.0.) Whether the light from all round reaches the scene as the game's own shaders would give it although
+        /// another mod has the scene drawn in another order: the Deferred mod, whose own light from all round knows nothing of the
+        /// weather, and beside which Natural Light puts the right one in its place. A weather mod may then dim the sun there as in
+        /// the game's own order; without it, dimmed, the ground under any cloud is dark all over. Kept by the mod whose light it is,
+        /// each frame a camera draws with it (KeepRoundLit), so that it lapses by itself a frame after.
+        /// </summary>
+        public static bool RoundLit => Time.frameCount - roundFrame <= 1;
+        static int roundFrame = -100;
+
+        /// <summary>This frame's light from all round, beside a mod that draws the scene in another order, is the caller's (see RoundLit).</summary>
+        public static void KeepRoundLit() => roundFrame = Time.frameCount;
+
+        /// <summary>
+        /// (Since 0.16.0.) What a weather mod that draws its own clouds has measured through them, along the way of the craft: handed a
+        /// place (world space) and what Shade says there (x the sun's share, y the sky's), it gives both back, put right where it has
+        /// measured the sun near there within the last minute or so. For what stands where the craft has been: its trail, whose one
+        /// end may lie in a storm and the other in the sun over it. Null where no such mod is at work; cheap enough to ask for a
+        /// dozen places a frame. Set by the weather mod.
+        /// </summary>
+        public static Func<CelestialBody, Vector3d, Vector2, Vector2> Measured;
+
+        /// <summary>
+        /// (Since 0.16.0.) The light of the clouds all round a place, as the weather mod that draws them has measured it there or near there
+        /// in the last minutes: for what stands among clouds, lit by the sunlit walls about it and, over a deck, from below. Handed a
+        /// body, a place (world space) and an array of RoundWays colours, it fills them, one for each of the ways RoundWay says: how bright
+        /// the clouds that way are by as much as they hide (as light, a white thing facing the sun is 1), and, in alpha, how much of what
+        /// lies behind them shows through. It gives back how sure it is of it, 0 (nothing measured near there: go by Shade) to 1. Null where no such
+        /// mod is at work. Cheap enough to ask for a few places a frame. Set by the weather mod.
+        /// </summary>
+        public static Func<CelestialBody, Vector3d, Color[], float> Round;
+        /// <summary>How many ways round there are (see Round); each is as large a part of the whole as any other.</summary>
+        public const int RoundWays = 24;
+        /// <summary>
+        /// The middle of one of those ways, a unit by east (x), north (y) and up (z) at the place: the first four look up, the next four down;
+        /// then four each to the east, the west, the north and the south, of each the first two under level, the other two over it.
+        /// </summary>
+        public static Vector3 RoundWay(int way)
+        {
+            float a = (way & 1) == 0 ? -0.5f : 0.5f, b = (way & 2) == 0 ? -0.5f : 0.5f;
+            switch (way >> 2)
+            {
+                case 0: return new Vector3(a, b, 1f).normalized;
+                case 1: return new Vector3(a, b, -1f).normalized;
+                case 2: return new Vector3(1f, a, b).normalized;
+                case 3: return new Vector3(-1f, a, b).normalized;
+                case 4: return new Vector3(a, 1f, b).normalized;
+                default: return new Vector3(a, -1f, b).normalized;
+            }
+        }
+
         /// <summary>A still, clear day (its temperature unknown: 0).</summary>
         public static WeatherHere Clear(CelestialBody body)
         {
@@ -293,6 +344,12 @@ namespace Keystone
         public static float CloudLightCover;
         /// <summary>When CloudLight was last said (Time.unscaledTime).</summary>
         public static float CloudLightAt = -1e9f;
+        /// <summary>
+        /// How many times brighter than their light the weather mod draws its clouds just now, so that a film that takes white down still
+        /// shows them white (1: as their light is). CloudLight has it in it, being the clouds as they are drawn; Round has not. For
+        /// what is to stand beside them in the picture, as the haze under them does. (Since 0.16.0.)
+        /// </summary>
+        public static float CloudsShown = 1f;
 
         /// <summary>
         /// A lightning flash's light on the scene at this moment, as the weather mod that makes the flash lights the scene with

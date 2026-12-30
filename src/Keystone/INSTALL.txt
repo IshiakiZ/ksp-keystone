@@ -19,6 +19,9 @@ USE
   Newer versions of your mods are looked for online about once a day (a switch at the foot of
   the list turns it off). A mod with a newer release gets an Update button; nothing is
   downloaded until you press it.
+  More mods, at the head of the list, shows mods by other people that go well with these.
+  Get fetches one from its makers' own releases on GitHub, with all it needs, after showing
+  you what that is; it is used from the game's next start.
   Send feedback, at the foot of the list (or Feedback on one of these mods' pages), writes to
   the author: a bug, an idea or a question. It is sent only when you press Send, to the
   author's inbox at batch-ly.com, and from there also into a private list on GitHub that only

@@ -31,7 +31,7 @@ namespace Keystone
         /// <summary>What CKAN says the mod is about and made of, in its own words ("graphics", "planet-pack", "plugin"): what it wrote
         /// down when it installed the mod, and for Keystone's own mods, installed some other way, what they say of themselves there.</summary>
         public readonly List<string> Tags = new List<string>();
-        /// <summary>Something wrong, or worth saying: "its library did not load", "configs only".</summary>
+        /// <summary>Something wrong: "Didn't load, see KSP.log".</summary>
         public string Note = "";
         /// <summary>The versions of the game it says it is made for (either may be empty).</summary>
         public string KspMin = "", KspMax = "";
@@ -73,6 +73,9 @@ namespace Keystone
 
         /// <summary>(Since 0.13.0) A prerelease newer than what is installed and than the newest release is known to be out.</summary>
         public bool PreNewer => Pre.Length > 0 && Listing.Newer(Online.Core(Pre), Version) > 0 && (Latest.Length == 0 || Listing.Newer(Online.Core(Pre), Latest) > 0);
+
+        /// <summary>(Since 0.16.0) What is installed is a pre-release, newer than its newest release that is not one.</summary>
+        public bool OnPre => Latest.Length > 0 && Pre.Length > 0 && Listing.Newer(Version, Latest) > 0 && Listing.Newer(Online.Core(Pre), Version) >= 0;
 
         /// <summary>Whether something it needs is missing.</summary>
         public bool Missing
@@ -292,7 +295,7 @@ namespace Keystone
 
         static readonly string[][] LinkWords =
         {
-            new[] { "homepage", "Home page" }, new[] { "repository", "Source" }, new[] { "bugtracker", "Faults" }, new[] { "manual", "Manual" },
+            new[] { "homepage", "Home page" }, new[] { "repository", "Source" }, new[] { "bugtracker", "Issues" }, new[] { "manual", "Manual" },
             new[] { "spacedock", "SpaceDock" }, new[] { "curse", "CurseForge" }, new[] { "discussions", "Discussions" }, new[] { "store", "Store" },
         };
 
@@ -323,39 +326,39 @@ namespace Keystone
         }
 
         /// <summary>
-        /// CKAN's tags as the window says them: each its word in CKAN, its name here, and what it means (after CKAN's own page of
+        /// CKAN's tags as the window says them: each its word in CKAN and its name here (after CKAN's own page of
         /// them, https://github.com/KSP-CKAN/CKAN/wiki/Suggested-Tags). A mod may have any word at all for a tag; one that is not
         /// here is shown as it is written, its hyphens as spaces.
         /// </summary>
         static readonly string[][] TagWords =
         {
-            new[] { "agency", "Agencies", "agencies that offer contracts" },
-            new[] { "buildings", "Buildings", "buildings and other things that stand on the ground" },
-            new[] { "career", "Career", "more for a career, contracts most of all" },
-            new[] { "combat", "Combat", "weapons, armour and fighting" },
-            new[] { "comms", "Communications", "how craft keep in touch with each other and with home" },
-            new[] { "control", "Control", "other ways to fly a craft: autopilots, programs" },
-            new[] { "convenience", "Convenience", "something the game has you do, made easier" },
-            new[] { "crewed", "Crewed", "more for a crew: life support, stations, colonies" },
-            new[] { "editor", "Editors", "the buildings where craft are built" },
-            new[] { "first-person", "First person", "the view from inside: cockpits, helmets and what is in them" },
-            new[] { "flags", "Flags", "flags to fly" },
-            new[] { "graphics", "Graphics", "how the game looks" },
-            new[] { "information", "Information", "more told about craft, orbits and worlds" },
-            new[] { "parts", "Parts", "parts to build with" },
-            new[] { "physics", "Physics", "how things move, heat, bend and break" },
-            new[] { "planet-pack", "Planets", "worlds and their orbits, new or changed" },
-            new[] { "resources", "Resources", "mining, making and using up what craft run on" },
-            new[] { "science", "Science", "new ways to gather science or to use it" },
-            new[] { "sound", "Sound", "music and sounds" },
-            new[] { "stock-inventory", "Inventories", "the game's own inventories" },
-            new[] { "suits", "Suits", "suits for the crew" },
-            new[] { "tech-tree", "Tech tree", "the tree of technologies" },
-            new[] { "uncrewed", "Uncrewed", "flying with nobody aboard" },
-            new[] { "app", "Apps beside the game", "a program or a page that runs outside the game" },
-            new[] { "config", "Configs", "settings for the game or for other mods (what a mod is made of, not what it is about)" },
-            new[] { "library", "Libraries", "what other mods stand on, and nothing in itself (what a mod is made of, not what it is about)" },
-            new[] { "plugin", "Plugins", "code of its own, a DLL (what a mod is made of, not what it is about)" },
+            new[] { "agency", "Agencies" },
+            new[] { "buildings", "Buildings" },
+            new[] { "career", "Career" },
+            new[] { "combat", "Combat" },
+            new[] { "comms", "Communications" },
+            new[] { "control", "Control" },
+            new[] { "convenience", "Convenience" },
+            new[] { "crewed", "Crewed" },
+            new[] { "editor", "Editors" },
+            new[] { "first-person", "First person" },
+            new[] { "flags", "Flags" },
+            new[] { "graphics", "Graphics" },
+            new[] { "information", "Information" },
+            new[] { "parts", "Parts" },
+            new[] { "physics", "Physics" },
+            new[] { "planet-pack", "Planets" },
+            new[] { "resources", "Resources" },
+            new[] { "science", "Science" },
+            new[] { "sound", "Sound" },
+            new[] { "stock-inventory", "Inventories" },
+            new[] { "suits", "Suits" },
+            new[] { "tech-tree", "Tech tree" },
+            new[] { "uncrewed", "Uncrewed" },
+            new[] { "app", "Apps" },
+            new[] { "config", "Configs" },
+            new[] { "library", "Libraries" },
+            new[] { "plugin", "Plugins" },
         };
         /// <summary>The tags that say what a mod is made of, not what it is about: most mods have one, so as headings they come last, and shut.</summary>
         public static readonly string[] MadeOf = { "app", "config", "library", "plugin" };
@@ -366,13 +369,6 @@ namespace Keystone
             foreach (string[] words in TagWords) if (words[0] == tag) return words[1];
             string plain = tag.Replace('-', ' ').Replace('_', ' ').Trim();
             return plain.Length > 0 ? char.ToUpperInvariant(plain[0]) + plain.Substring(1) : tag;
-        }
-
-        /// <summary>What a tag means, in a few words (nothing, for one that is not among CKAN's own).</summary>
-        public static string TagMeans(string tag)
-        {
-            foreach (string[] words in TagWords) if (words[0] == tag) return words[2];
-            return "";
         }
 
         /// <summary>Whether CKAN has installed a mod with tags: the list can then be shown by them.</summary>
@@ -534,7 +530,7 @@ namespace Keystone
             // Keystone itself (and its companions, which lie in its folder)
             Listed keystone = Entry("Keystone", "Keystone");
             keystone.Base = true; keystone.Library = true; keystone.Name = "Keystone"; keystone.Version = Kit.Version;
-            keystone.About = "The base the mods with settings here stand on: this window, their kept settings, keys, a lens and a film.";
+            keystone.About = "Settings and updates for these mods.";
             keystone.Names.Add("Keystone");
 
             foreach (Mod mod in Kit.Mods)
@@ -702,8 +698,7 @@ namespace Keystone
                 string folder = Path.GetFileName(path);
                 if (folder == "Squad" || folder == "SquadExpansion" || m.ByFolder.ContainsKey(folder)) continue;
                 var one = new Listed { Id = folder, Name = Spelt(folder) };
-                if (Files(path, ".dll", true).Count > 0) one.Note = "its library did not load (KSP.log says why)";
-                else one.Note = Files(path, ".cfg", true).Count > 0 ? "configs only" : "no library or configs";
+                if (Files(path, ".dll", true).Count > 0) one.Note = "Didn't load, see KSP.log";
                 m.List.Add(one);
                 m.Own(one, folder);
             }
@@ -712,7 +707,7 @@ namespace Keystone
                 foreach (KeyValuePair<string, Listed> file in m.ByFile)
                     if (file.Value == one && file.Key.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) && file.Key.IndexOf("/PluginData/", StringComparison.OrdinalIgnoreCase) < 0
                         && File.Exists(m.Root + "/" + file.Key) && one.Libraries.Count == 0 && one.Note.Length == 0)
-                        one.Note = "its library did not load (KSP.log says why)";
+                        one.Note = "Didn't load, see KSP.log";
         }
 
         /// <summary>What needs what: each need is answered by the mod installed that goes by that name.</summary>

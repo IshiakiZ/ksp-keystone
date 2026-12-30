@@ -5,7 +5,7 @@ using System.Reflection;
 using UnityEngine;
 
 #if !DEV
-[assembly: KSPAssembly("Keystone", 0, 15)]
+[assembly: KSPAssembly("Keystone", 0, 16)]
 #endif
 
 namespace Keystone
@@ -32,7 +32,7 @@ namespace Keystone
     /// </summary>
     public static class Kit
     {
-        public const string Version = "0.15.0";
+        public const string Version = "0.16.0";
 
         static readonly List<Mod> mods = new List<Mod>();
 
@@ -51,11 +51,11 @@ namespace Keystone
                 if (own == null)
                 {
                     own = new Mod("Keystone", Version, null);
-                    window = own.Hotkey("window", "Opens this window", KeyCode.K, true, "The key that opens and closes this window, wherever you are in the game. Click, then press the key you want (with the game's modifier key held, if it is to be with it).");
-                    online = own.Toggle("online", "Look for newer versions online", true,
-                        "On as installed. About once a day, while this window is open, each mod's own address for its newest version is asked (the copy of its .version file its makers keep online, and its latest release on GitHub), one at a time, and the answers are kept in Keystone's folder. Nothing about you is sent; the sites see that this computer asked, as with any web page. Nothing is downloaded unless you press a mod's Update button.");
-                    advanced = own.Toggle("advanced", "Show every setting", false,
-                        "Off as installed: each mod's page shows the settings most worth knowing. On: every one, down to the finest details. Each mod's page has the same switch at its head (Simple, Advanced).");
+                    window = own.Hotkey("window", "Open this window", KeyCode.K, true, "");
+                    online = own.Toggle("online", "Check for updates", true,
+                        "Asks each mod's GitHub page about once a day");
+                    advanced = own.Toggle("advanced", "Show advanced settings", false,
+                        "");
                     own.Panel = AllMods;
                 }
                 return own;
@@ -72,19 +72,19 @@ namespace Keystone
         static void AllMods()
         {
             GUILayout.Space(6f);
-            GUILayout.Label("<b>Every mod at once</b>", Host.Rich);
+            GUILayout.Label("<b>All mods</b>", Host.Rich);
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button(new GUIContent("Set for speed", "Each mod's dearest settings set to what costs least for what is lost: the clouds drawn less finely, the sun's shafts off, the seaweed off, rocket smoke not hanging as long. Each mod's page shows what changed."), GUILayout.Width(130f)))
+            if (GUILayout.Button(new GUIContent("Low settings", "Turns down the heaviest settings"), GUILayout.Width(130f)))
             {
-                int n = 0, mods = 0;
-                foreach (Mod m in Mods) if (m.HasFaster) { int c = m.SetForSpeed(); if (c > 0) { n += c; mods++; } }
-                allSaid = n == 0 ? "Every mod was set for speed already." : n + (n == 1 ? " setting" : " settings") + " changed in " + mods + (mods == 1 ? " mod." : " mods.");
+                int n = 0;
+                foreach (Mod m in Mods) if (m.HasFaster) n += m.SetForSpeed();
+                allSaid = n == 0 ? "Nothing to change." : n + (n == 1 ? " setting changed." : " settings changed.");
             }
-            if (GUILayout.Button(new GUIContent("All as installed", "Every mod's settings put back as they come (not the keys, nor looking online: Keystone's own are left as they are)."), GUILayout.Width(130f)))
+            if (GUILayout.Button(new GUIContent("Reset all", "Keys stay as they are"), GUILayout.Width(130f)))
             {
                 int n = 0;
                 foreach (Mod m in Mods) { n += m.Changes; m.Reset(); }
-                allSaid = n == 0 ? "Every mod's settings were as installed already." : n + (n == 1 ? " setting" : " settings") + " put back.";
+                allSaid = n == 0 ? "Nothing to change." : n + (n == 1 ? " setting reset." : " settings reset.");
             }
             GUILayout.EndHorizontal();
             if (allSaid.Length > 0) GUILayout.Label(allSaid, Host.Small);
@@ -120,10 +120,10 @@ namespace Keystone
         static void Sets()
         {
             GUILayout.Space(6f);
-            GUILayout.Label(new GUIContent("<b>Sets of settings</b>", "Every mod's settings as they are now, kept under a name, to be put back later: to try a look and come back to your own, or to give a look to a friend (the file is in GameData/Keystone/PluginData/Sets/; one put there by hand shows here)."), Host.Rich);
+            GUILayout.Label("<b>Presets</b>", Host.Rich);
             GUILayout.BeginHorizontal();
             setName = Host.Typed(Host.TypedName + "setname", setName, 160f, out bool entered, out bool _);
-            bool keep = GUILayout.Button(new GUIContent("Keep as a set", "Every mod's settings as they are now kept under this name (one of the same name is written over)."), GUILayout.Width(110f));
+            bool keep = GUILayout.Button("Save preset", GUILayout.Width(110f));
             GUILayout.EndHorizontal();
             if (keep || (entered && setName.Trim().Length > 0)) setSaid = Keep(setName);
             string[] names = SetNames();
@@ -132,10 +132,9 @@ namespace Keystone
                 GUILayout.BeginHorizontal();
                 // (a long name cut short, rather than run under its button)
                 GUILayout.Label(new GUIContent(names[n].Length > 24 ? names[n].Substring(0, 22) + "..." : names[n], names[n]), Host.Plain, GUILayout.Width(Host.LabelWidth + 30f));
-                if (GUILayout.Button(new GUIContent("Put back", "Every mod's settings as this set has them (a mod not in it, or a setting it does not name, is left as it is)."), GUILayout.Width(80f))) setSaid = PutBack(names[n]);
+                if (GUILayout.Button("Load", GUILayout.Width(80f))) setSaid = PutBack(names[n]);
                 GUILayout.EndHorizontal();
             }
-            if (names.Length == 0) GUILayout.Label("No set kept yet.", Host.Small);
             if (setSaid.Length > 0) GUILayout.Label(setSaid, Host.Small);
         }
 
@@ -143,13 +142,12 @@ namespace Keystone
         internal static string Keep(string name)
         {
             string file = Clean(name);
-            if (file.Length == 0) return "Give the set a name first.";
+            if (file.Length == 0) return "Type a name first.";
             try
             {
                 var root = new ConfigNode();
                 root.AddValue("name", (name ?? "").Trim());
                 root.AddValue("made", DateTime.Now.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture));
-                int count = 0;
                 lock (mods)
                     foreach (Mod m in mods)
                     {
@@ -162,15 +160,14 @@ namespace Keystone
                             string value = setting.Write();
                             if (value == null) continue;
                             one.AddValue(setting.Key, value);
-                            count++;
                         }
                     }
                 System.IO.Directory.CreateDirectory(SetsFolder);
                 root.Save(SetsFolder + file + ".cfg");
                 setsLooked = -100f;
-                return "Kept \"" + name.Trim() + "\": " + count + " settings of " + mods.Count + " mods.";
+                return "Saved \"" + name.Trim() + "\".";
             }
-            catch (Exception ex) { return "Could not keep it: " + ex.Message; }
+            catch (Exception ex) { return "Couldn't save it: " + ex.Message; }
         }
 
         /// <summary>Every mod's settings as a kept set has them.</summary>
@@ -179,24 +176,22 @@ namespace Keystone
             try
             {
                 ConfigNode root = ConfigNode.Load(SetsFolder + Clean(name) + ".cfg");
-                if (root == null) return "No set called \"" + name + "\".";
-                int changed = 0, mods = 0;
+                if (root == null) return "No preset called \"" + name + "\".";
+                int changed = 0;
                 foreach (ConfigNode one in root.GetNodes("MOD"))
                 {
                     Mod m = Find(one.GetValue("name") ?? "");
                     if (m == null) continue;
-                    int before = changed;
                     foreach (Setting setting in m.Settings)
                     {
                         if (setting is Hotkey) continue;
                         string value = one.GetValue(setting.Key);
                         if (value != null && setting.Apply(value)) changed++;
                     }
-                    if (changed > before) mods++;
                 }
-                return changed == 0 ? "Every setting was as \"" + name + "\" has it already." : changed + (changed == 1 ? " setting" : " settings") + " changed in " + mods + (mods == 1 ? " mod" : " mods") + ", as \"" + name + "\" has them.";
+                return changed == 0 ? "Nothing to change." : "Loaded \"" + name + "\": " + changed + (changed == 1 ? " setting changed." : " settings changed.");
             }
-            catch (Exception ex) { return "Could not put it back: " + ex.Message; }
+            catch (Exception ex) { return "Couldn't load it: " + ex.Message; }
         }
 
 #if DEV

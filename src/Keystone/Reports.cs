@@ -38,24 +38,24 @@ namespace Keystone
                 pageScrolls = pageHigh > room + 1f;
             }
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button(new GUIContent("All mods", "Back to the list of every mod."), GUILayout.Width(80f))) Go(null);
+            if (GUILayout.Button("All mods", GUILayout.Width(80f))) Go(null);
             GUILayout.Space(6f);
             GUILayout.Label("<b>Anonymous reports</b>", Title, GUILayout.ExpandWidth(true));
             GUILayout.EndHorizontal();
             if (pageScrolls) pageScroll = GUILayout.BeginScrollView(pageScroll, false, true, GUIStyle.none, GUI.skin.verticalScrollbar, GUILayout.Height(room));
             GUILayout.BeginVertical();
-            bool on = GUILayout.Toggle(Reports.On, new GUIContent("Send anonymous reports", "Off unless you switch them on here. Switched off again, the report that was waiting is thrown away, and so is your number."));
+            bool on = GUILayout.Toggle(Reports.On, "Send anonymous reports");
             if (on != Reports.On) reportsWanted = on ? 1 : 0;
-            GUILayout.Label("One small report each time you start the game, about the time before: errors in these mods and what they were doing, whether the game closed as it should, how fast it ran on which graphics card, which of the mods' settings you changed, how often each effect was seen, and a rough outline of each flight (world, height, speed, how many parts). It is how their author finds what is broken or slow.", Small);
-            GUILayout.Label("Never in it: your name, the names of your crafts, crew and saves, files and folders, or anything you have typed. A number drawn at random stands in place of you, so that ten reports of one player are not taken for ten players. Reports are erased after three months.", Small);
-            GUILayout.Label("<color=#9a9a9a>The server they go to (batch-ly.com, over HTTPS) sees your internet address, as any website does, and keeps its own record of visits for about a week; the address is not put with the report. Each week's sums over all players also go into a private list on GitHub that only the author can read.</color>", Small);
+            GUILayout.Label("<b>Sends:</b> errors, crashes, frame rate, PC specs, mods and versions, changed settings, effects seen, and rough flight stats (planet, height, speed, part count).", Small);
+            GUILayout.Label("<b>Never sends:</b> your name, craft, crew or save names, files, or anything you typed.", Small);
+            GUILayout.Label("<color=#9a9a9a>Goes to batch-ly.com under a random number, deleted after 3 months. Weekly totals go into a private GitHub list. The site sees your IP like any website, but it isn't saved with the report.</color>", Small);
             GUILayout.Space(4f);
             GUILayout.BeginHorizontal();
-            bool look = GUILayout.Toggle(reportShown, new GUIContent("See the next report", "The whole of it, as it stands now."), GUI.skin.button, GUILayout.Width(Wide("See the next report")));
+            bool look = GUILayout.Toggle(reportShown, "Show report", GUI.skin.button, GUILayout.Width(Wide("Show report")));
             if (look != reportShown) reportShowWanted = look ? 1 : 0;
             bool could = GUI.enabled;
             GUI.enabled = could && Reports.Number.Length > 0 && !Reports.Busy;
-            if (GUILayout.Button(new GUIContent("Erase what I sent", "Every report sent from here is erased at the author's, at once. What is left are past weeks' sums over all players. (Reports stay switched on or off as they are; if on, the next go under a new number.)"), GUILayout.Width(Wide("Erase what I sent")))) Reports.Erase(this);
+            if (GUILayout.Button("Delete my reports", GUILayout.Width(Wide("Delete my reports")))) Reports.Erase(this);
             GUI.enabled = could;
             GUILayout.FlexibleSpace();
             GUILayout.EndHorizontal();
@@ -172,11 +172,11 @@ namespace Keystone
             Kit.Own.Keep("reports", "no");
             question = PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
                 new MultiOptionDialog("KeystoneReports",
-                    "Would you let these mods send a small anonymous report each time you start the game?\n\nIt tells their author about errors, crashes, how fast the game ran on which graphics card, which settings you changed, and a rough outline of your flights (world, height, speed, parts). It never has your name, the names of your crafts, crew or saves, or anything you typed.\n\nYou can change your mind at any time in the Mods window, and have what you sent erased.",
-                    "Anonymous reports?", HighLogic.UISkin, 420f,
-                    new DialogGUIButton("Yes, send them", () => Answer(true), true),
+                    "Send anonymous reports to help fix bugs?\n\n<b>Sends:</b> errors, crashes, frame rate, PC specs, mods and versions, changed settings, effects seen, and rough flight stats (planet, height, speed, part count).\n\n<b>Never sends:</b> your name, craft, crew or save names, files, or anything you typed.\n\nYou can turn this off in the Mods window.",
+                    "Keystone", HighLogic.UISkin, 420f,
+                    new DialogGUIButton("Yes", () => Answer(true), true),
                     new DialogGUIButton("No", () => Answer(false), true),
-                    new DialogGUIButton("Show me one first", () => { if (host != null) host.ShowReports(); }, true)),
+                    new DialogGUIButton("Show me one", () => { if (host != null) host.ShowReports(); }, true)),
                 false, HighLogic.UISkin);
         }
 
@@ -575,7 +575,7 @@ namespace Keystone
         internal static string Preview()
         {
             try { return Host.Safe(Laid(Make(false))); }
-            catch (Exception ex) { return "It could not be made: " + Host.Safe(ex.Message); }
+            catch (Exception ex) { return Host.Safe(ex.Message); }
         }
 
         static string Laid(string json)
@@ -720,17 +720,17 @@ namespace Keystone
         static IEnumerator Erasing(string number)
         {
             Busy = true;
-            State = "Asking...";
+            State = "Deleting...";
             int code = 0; string error = null;
             IEnumerator going = Post("{\"client\":\"Keystone\",\"form\":" + Form.ToString(C) + ",\"erase\":\"" + number + "\"}", (c, e, a) => { code = c; error = e; });
             while (going.MoveNext()) yield return going.Current;
             Busy = false;
             if (code >= 200 && code < 300)
             {
-                State = "<color=#9fd89f>Erased: no report that was sent from here is left at the author's.</color>";
+                State = "<color=#9fd89f>Deleted</color>";
                 if (on) Draw(); else Number = "";
             }
-            else State = "<color=#e0a040>Not erased: the inbox " + (code > 0 ? "answered " + code.ToString(C) : "could not be reached (" + Host.Safe(error) + ")") + ". Try again later.</color>";
+            else State = "<color=#e0a040>Not deleted (" + (code > 0 ? "error " + code.ToString(C) : Host.Safe(error)) + "). Try again later.</color>";
         }
 
 #if DEV

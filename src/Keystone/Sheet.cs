@@ -18,6 +18,8 @@ namespace Keystone
         public float Width, Height;
         /// <summary>How dark it is behind what is drawn in it, 0 to 1 (the game's window is see-through; Keystone's own is 0.5).</summary>
         public float Shade = 0.5f;
+        /// <summary>Where on the screen it is first opened, as shares of the room there is beside it: the middle, unless said. (Since 0.16.0.)</summary>
+        public Vector2 First = new Vector2(0.5f, 0.5f);
         /// <summary>Said when it is shut, by its close mark, by the mod, or with its scene.</summary>
         public event Action Closed;
 
@@ -66,6 +68,27 @@ namespace Keystone
 
         static Texture2D backdrop;
 
+        static GUIStyle named;
+
+        /// <summary>
+        /// A window's name, whole, in the strip along its top. The game's own style sets it so low that the darkness laid
+        /// behind the words of a window cut its foot off.
+        /// </summary>
+        internal static void Name(string words, float width)
+        {
+            GUIStyle own = GUI.skin.window;
+            if (named == null || named.font != own.font)
+            {
+                named = new GUIStyle(GUI.skin.label)
+                {
+                    font = own.font, fontSize = own.fontSize, fontStyle = own.fontStyle, alignment = TextAnchor.MiddleCenter, wordWrap = false,
+                    clipping = TextClipping.Overflow, padding = new RectOffset(0, 0, 0, 0), margin = new RectOffset(0, 0, 0, 0), contentOffset = Vector2.zero,
+                };
+                named.normal.textColor = own.normal.textColor;
+            }
+            GUI.Label(new Rect(30f, 2f, width - 60f, 17f), words, named);
+        }
+
         /// <summary>What draws it and holds the pointer for it: a component of its own, made as the sheet opens and gone as it shuts.</summary>
         sealed class Runner : MonoBehaviour
         {
@@ -75,10 +98,16 @@ namespace Keystone
             Vector2 carriedBy;
             float errorAt = -10f;
 
-            void Awake() { lockName = "KeystoneSheet" + GetInstanceID(); }
+            // (put away with the game's own interface, by F2 or for a picture)
+            bool hidden;
+            void Hide() { hidden = true; carried = false; }
+            void Unhide() { hidden = false; }
+
+            void Awake() { lockName = "KeystoneSheet" + GetInstanceID(); GameEvents.onHideUI.Add(Hide); GameEvents.onShowUI.Add(Unhide); }
 
             void OnDestroy()
             {
+                GameEvents.onHideUI.Remove(Hide); GameEvents.onShowUI.Remove(Unhide);
                 InputLockManager.RemoveControlLock(lockName);
                 if (Sheet != null) Sheet.Gone(this);
             }
@@ -104,7 +133,7 @@ namespace Keystone
                     s.place.x = Mathf.Clamp(pointer.x - carriedBy.x, 0f, Mathf.Max(0f, wide - s.Width));
                     s.place.y = Mathf.Clamp(pointer.y - carriedBy.y, 0f, Mathf.Max(0f, high - s.Height));
                 }
-                bool over = carried || (s.place.x >= 0f && new Rect(s.place.x, s.place.y, s.Width, s.Height).Contains(pointer));
+                bool over = !hidden && (carried || (s.place.x >= 0f && new Rect(s.place.x, s.place.y, s.Width, s.Height).Contains(pointer)));
                 bool held = InputLockManager.lockStack.ContainsKey(lockName);
                 if (over && !held) InputLockManager.SetControlLock(ControlTypes.CAMERACONTROLS | ControlTypes.KSC_ALL | ControlTypes.EDITOR_SOFT_LOCK, lockName);
                 else if (!over && held) InputLockManager.RemoveControlLock(lockName);
@@ -113,20 +142,20 @@ namespace Keystone
             void OnGUI()
             {
                 Sheet s = Sheet;
-                if (s == null || shut || Loading) return;
+                if (s == null || shut || Loading || hidden) return;
                 if (HighLogic.Skin != null) GUI.skin = HighLogic.Skin;
                 float scale = Scale;
                 Matrix4x4 before = GUI.matrix;
                 GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
                 float wide = Screen.width / scale, high = Screen.height / scale;
                 // (first opened in the middle of the screen; then kept on it, all of it, where it fits)
-                if (s.place.x < 0f) { s.place.x = Mathf.Max(0f, 0.5f * (wide - s.Width)); s.place.y = Mathf.Max(0f, 0.5f * (high - s.Height)); }
+                if (s.place.x < 0f) { s.place.x = Mathf.Max(0f, s.First.x * (wide - s.Width)); s.place.y = Mathf.Max(0f, s.First.y * (high - s.Height)); }
                 s.place.x = Mathf.Clamp(s.place.x, 0f, Mathf.Max(0f, wide - s.Width));
                 s.place.y = Mathf.Clamp(s.place.y, 0f, Mathf.Max(0f, high - s.Height));
                 s.place.width = s.Width; s.place.height = s.Height;
                 // (a window of a fixed size, laid out by hand: Keystone's own had to learn that a window laid out by GUILayout
                 // that is moved by the game blinks; this one is carried by Update, never by GUI.DragWindow)
-                GUI.Window(s.id, s.place, Inside, s.Title);
+                GUI.Window(s.id, s.place, Inside, "");
                 GUI.matrix = before;
             }
 
@@ -146,6 +175,7 @@ namespace Keystone
                     GUI.color = new Color(1f, 1f, 1f, Mathf.Clamp01(s.Shade));
                     GUI.DrawTexture(new Rect(3f, 20f, s.Width - 6f, s.Height - 23f), backdrop);
                     GUI.color = was;
+                    Name(s.Title, s.Width);
                 }
                 if (GUI.Button(new Rect(s.Width - 26f, 2f, 22f, 17f), new GUIContent("×", "Close"))) { shut = true; return; }
                 if (e.type == EventType.MouseDown && e.button == 0 && new Rect(0f, 0f, s.Width - 30f, 22f).Contains(e.mousePosition))

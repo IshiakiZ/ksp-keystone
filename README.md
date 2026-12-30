@@ -4,7 +4,7 @@ One window for your KSP mods: settings, updates and feedback. Press **Alt+K**.
 
 ![Keystone's window](src/Keystone/img/keystone.webp)
 
-**Download:** [0.15.0](https://github.com/IshiakiZ/ksp-keystone/releases/latest) · [0.16.0 pre-release](https://github.com/IshiakiZ/ksp-keystone/releases/tag/v0.16.0-pre.1) · [SpaceDock](https://spacedock.info/mod/4665)
+**Download:** [0.16.0 (pre-release)](https://github.com/IshiakiZ/ksp-keystone/releases/latest) · [SpaceDock](https://spacedock.info/mod/4665)
 
 ## What it does
 

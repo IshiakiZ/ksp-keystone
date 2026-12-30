@@ -41,8 +41,6 @@ namespace Keystone
         Listed wanted; bool going;                       // where a click asked to go: gone to at the start of the next drawing (a page must not change half way through one)
         int filter, filterWanted;                        // 0 every mod, 1 those with settings here, 2 those with a newer version out
         string search = "", searchTyped = "";
-        // (since 0.13.0: the mods whose "Try the pre-release" was pressed, now asking the player to say yes knowing what it is)
-        readonly HashSet<string> preAsked = new HashSet<string>();
         // (since 0.12.0: the list by CKAN's tags, asked for in Keystone's issue 1) whether the list is
         // grouped by them, and whether it can be; the headings that are shut; and a heading clicked, shut or opened at the start
         // of the next drawing
@@ -270,7 +268,7 @@ namespace Keystone
             // Where it is, is this mod's alone to say: it is carried by hand (see Pointer).
             window.width = Width;
             window.height = e.type == EventType.Layout ? 0f : drawnHigh;
-            Rect given = GUILayout.Window(WindowId, window, Draw, "Mods", GUILayout.Width(Width));
+            Rect given = GUILayout.Window(WindowId, window, Draw, "", GUILayout.Width(Width));
             if (e.type == EventType.Repaint && given.height > 0f) drawnHigh = given.height;
 #if DEV
             if (tracing > 0) Trace(e.type + " asked " + window.height.ToString("F0") + " given " + given.height.ToString("F0") + " at " + given.x.ToString("F0") + "," + given.y.ToString("F0") + (e.isMouse ? " mouse " + e.mousePosition.x.ToString("F0") + "," + e.mousePosition.y.ToString("F0") : "") + (InputLockManager.IsLocked(ControlTypes.CAMERACONTROLS) ? " locked" : " free"));
@@ -351,6 +349,7 @@ namespace Keystone
             {
                 if (backdrop == null) backdrop = Flat(0.03f, 0.5f);
                 if (drawnHigh > 30f) GUI.DrawTexture(new Rect(3f, 20f, Width - 6f, drawnHigh - 23f), backdrop);
+                Sheet.Name("Mods", Width);
             }
             if (e.type == EventType.Layout)
             {
@@ -362,7 +361,7 @@ namespace Keystone
                     Hotkey.Choosing = null;
                     if (GUI.GetNameOfFocusedControl() != SearchName) GUIUtility.keyboardControl = 0;
                 }
-                if (shown != null && shown != CostsPage && shown != KeysPage && shown != FeedbackPage && shown != UpdatesPage && shown != ReportsPage && !Listing.All.Contains(shown)) shown = Find(shown.Id);
+                if (shown != null && shown != CostsPage && shown != KeysPage && shown != FeedbackPage && shown != UpdatesPage && shown != ReportsPage && shown != FriendsPage && !Listing.All.Contains(shown)) shown = Find(shown.Id);
                 filter = filterWanted;
                 search = searchTyped;
                 tagsShown = Listing.HasTags;
@@ -381,12 +380,12 @@ namespace Keystone
             try
             {
                 if (shown == null) List(); else if (shown == CostsPage) Costs(); else if (shown == KeysPage) Keys(); else if (shown == FeedbackPage) FeedbackShown();
-                else if (shown == UpdatesPage) UpdatesShown(); else if (shown == ReportsPage) ReportsShown(); else Page(shown);
+                else if (shown == UpdatesPage) UpdatesShown(); else if (shown == ReportsPage) ReportsShown(); else if (shown == FriendsPage) FriendsShown(); else Page(shown);
             }
             catch (ExitGUIException) { throw; }
             catch (Exception ex) { GUILayout.Label(ex.GetType().Name + ": " + ex.Message, Small); }
             if (e.type == EventType.Repaint) tip = GUI.tooltip ?? "";
-            GUILayout.Label(string.IsNullOrEmpty(tip) ? " " : tip, Small, GUILayout.MinHeight(30f));
+            GUILayout.Label(string.IsNullOrEmpty(tip) ? " " : Brief(tip), Small, GUILayout.MinHeight(18f));
             GUILayout.BeginHorizontal();
             Mod settings = shown == null ? null : shown.Mod ?? (shown.Base ? Kit.Own : null);
             if (settings != null) { if (GUILayout.Button("Defaults", GUILayout.Width(90f))) settings.Reset(); }
@@ -411,7 +410,7 @@ namespace Keystone
             {
                 Rect grip = new Rect(Width - 19f, drawnHigh - 19f, 17f, 17f);
                 if (e.type == EventType.Repaint) GUI.DrawTexture(grip, GripMark());
-                GUI.Label(grip, new GUIContent("", "Drag to make the window wider or narrower, taller or shorter."));
+                GUI.Label(grip, new GUIContent("", "Drag to resize"));
                 if (pressed && grip.Contains(e.mousePosition))
                 {
                     sizing = true; sizedFrom = PointerAt(); sizedWide = Width; sizedTall = room;
@@ -567,7 +566,7 @@ namespace Keystone
             // (whether there is a filter for newer versions is settled in the frame's layout, the same in its every event: the filters
             // are a button each, and a newer version learnt between two events would make one more control than was laid out)
             if (Event.current.type == EventType.Layout) newerShown = anyNewer;
-            string[] filters = newerShown ? new[] { "All", "With settings", "Newer" } : new[] { "All", "With settings" };
+            string[] filters = newerShown ? new[] { "All", "With settings", "Updates" } : new[] { "All", "With settings" };
             // (no newer versions any more: the filter for them goes, and the list is the whole list again)
             if (filter >= filters.Length) filterWanted = 0;
             // (each filter as wide as its name: in a toolbar of equal parts "With settings" was cut short, 2026-11-06)
@@ -577,7 +576,7 @@ namespace Keystone
             // (since 0.11.0: the page of every key at the head of the list, where it is seen; it was a small button at the foot,
             // and the owner asked for the keys "in the Keystone menu", 2026-11-06)
             GUILayout.Space(4f);
-            if (GUILayout.Button(new GUIContent("Keys", "Every key of every mod in one list: what each does, and where one is also another mod's or the game's own."), GUILayout.Width(Wide("Keys")))) Go(KeysPage);
+            if (GUILayout.Button("Keys", GUILayout.Width(Wide("Keys")))) Go(KeysPage);
             GUILayout.EndHorizontal();
             // (the switch for the list by tag beside the game's line, not among the filters: with "Newer" the first line has no room
             // for it in the narrowest window)
@@ -585,16 +584,18 @@ namespace Keystone
             if (tagsShown)
             {
                 GUILayout.BeginHorizontal();
-                GUILayout.Label("<size=11><color=#9a9a9a>" + Listing.Game + "</color></size>", Rich, GUILayout.ExpandWidth(true));
+                GUILayout.Label("<size=11><color=#9a9a9a>KSP " + Listing.GameVersion + "</color></size>", Rich, GUILayout.ExpandWidth(true));
+                FriendsButton();
                 UpdatesButton(all);
-                bool asked = GUILayout.Toggle(byTag, new GUIContent("By tag", "The mods under what CKAN says each is about: graphics, parts, physics and so on. A mod with several tags is under each of them. To search for one, type # and its name: #graphics"), GUI.skin.button, GUILayout.Width(Wide("By tag")));
+                bool asked = GUILayout.Toggle(byTag, new GUIContent("By tag", "Group by CKAN tag"), GUI.skin.button, GUILayout.Width(Wide("By tag")));
                 if (asked != byTag) { byTagWanted = asked; Keep(); }
                 GUILayout.EndHorizontal();
             }
             else
             {
                 GUILayout.BeginHorizontal();
-                GUILayout.Label("<size=11><color=#9a9a9a>" + Listing.Game + "</color></size>", Rich, GUILayout.ExpandWidth(true));
+                GUILayout.Label("<size=11><color=#9a9a9a>KSP " + Listing.GameVersion + "</color></size>", Rich, GUILayout.ExpandWidth(true));
+                FriendsButton();
                 UpdatesButton(all);
                 GUILayout.EndHorizontal();
             }
@@ -610,8 +611,8 @@ namespace Keystone
             {
                 if (byTag) break;
                 bool mine = one.ModName != null || one.Base;
-                if (mine && !ours) { ours = true; Heading("With settings here", "Keystone's mods: the switch is each mod's own, as on its page. Click a mod for its settings."); }
-                if (!mine && !theirs) { theirs = true; if (ours) GUILayout.Space(6f); Heading("Every other mod installed", "As each describes itself: in what CKAN recorded when it installed it, in its .version file, and in its libraries. Click one for more."); }
+                if (mine && !ours) { ours = true; Heading("Keystone mods"); }
+                if (!mine && !theirs) { theirs = true; if (ours) GUILayout.Space(6f); Heading("Other mods"); }
                 RowFor(one);
             }
             if (showing.Count == 0) GUILayout.Label(all.Count == 0 ? "No mods found." : "Nothing matches.", Small);
@@ -648,23 +649,22 @@ namespace Keystone
             {
                 int under = 0;
                 foreach (Listed one in showing) if (one.Tags.Contains(tag)) under++;
-                string means = Listing.TagMeans(tag);
                 bool open = asked.Count > 0 || !folded.Contains(tag);
-                if (TagHeading(Listing.TagName(tag), under, open, (means.Length > 0 ? char.ToUpperInvariant(means[0]) + means.Substring(1) + ". " : "") + "CKAN's tag for it is " + tag + ".") && asked.Count == 0) foldWanted = tag;
+                if (TagHeading(Listing.TagName(tag), under, open) && asked.Count == 0) foldWanted = tag;
                 if (open) foreach (Listed one in showing) if (one.Tags.Contains(tag)) RowFor(one);
             }
             if (none > 0)
             {
                 bool open = !folded.Contains(NoTags);
-                if (TagHeading("No tags", none, open, "Not installed by CKAN, or given no tags there.")) foldWanted = NoTags;
+                if (TagHeading("No tags", none, open)) foldWanted = NoTags;
                 if (open) foreach (Listed one in showing) if (one.Tags.Count == 0) RowFor(one);
             }
         }
 
         /// <summary>A tag's heading: whether it is open, its name, and how many mods are under it. True: clicked.</summary>
-        static bool TagHeading(string name, int under, bool open, string hint)
+        static bool TagHeading(string name, int under, bool open)
         {
-            return GUILayout.Button(new GUIContent(" <b>" + Safe(name) + "</b>  <color=#9a9a9a>" + under + "</color>", FoldMark(open), hint + (open ? " Click to shut it." : " Click to open it.")), Fold, GUILayout.ExpandWidth(true));
+            return GUILayout.Button(new GUIContent(" <b>" + Safe(name) + "</b>  <color=#9a9a9a>" + under + "</color>", FoldMark(open)), Fold, GUILayout.ExpandWidth(true));
         }
 
         static GUIStyle fold;
@@ -685,9 +685,20 @@ namespace Keystone
             }
         }
 
+        static GUIStyle tight;
+        /// <summary>(Since 0.16.0.) A button of a long list: small print, close together.</summary>
+        internal static GUIStyle Tight
+        {
+            get
+            {
+                if (tight == null) { tight = new GUIStyle(GUI.skin.button) { fontSize = 11 }; tight.padding = new RectOffset(6, 6, 3, 3); tight.margin = new RectOffset(2, 2, 2, 2); }
+                return tight;
+            }
+        }
+
         static Texture2D foldShut, foldOpen;
         /// <summary>The mark by a heading: a small triangle pointing down where it is open, to the right where it is shut.</summary>
-        static Texture2D FoldMark(bool open)
+        internal static Texture2D FoldMark(bool open)
         {
             Texture2D made = open ? foldOpen : foldShut;
             if (made != null) return made;
@@ -739,7 +750,7 @@ namespace Keystone
                 string label = Updater.AllBusy ? "Updating..." : "Update all (" + updatable + ")";
                 GUILayout.BeginHorizontal();
                 GUI.enabled = !Updater.Busy;
-                if (GUILayout.Button(new GUIContent(label, "Brings every mod with a newer version up to it, one after another, as each one's own button on its page does: its newest release fetched from its GitHub page, checked to hold only its own folders, and put in their place (on Windows, when you close the game). The old versions are kept in Keystone/Replaced. A mod CKAN installed is left to CKAN, and a pre-release to its own page."), GUILayout.Width(Wide(label))) && !Updater.Busy)
+                if (GUILayout.Button(new GUIContent(label, "Old versions are kept in Keystone/Replaced"), GUILayout.Width(Wide(label))) && !Updater.Busy)
                     Updater.BeginAll(this, all);
                 GUI.enabled = true;
                 GUILayout.FlexibleSpace();
@@ -751,9 +762,9 @@ namespace Keystone
         /// <summary>A button just wide enough for its words.</summary>
         static float Wide(string words) => Mathf.Ceil(GUI.skin.button.CalcSize(new GUIContent(words)).x) + 6f;
 
-        static void Heading(string words, string hint)
+        static void Heading(string words)
         {
-            GUILayout.Label(new GUIContent("<b>" + words + "</b>", hint), Line);
+            GUILayout.Label("<b>" + words + "</b>", Line);
         }
 
         void SearchBox()
@@ -782,7 +793,7 @@ namespace Keystone
             if (on != null)
             {
                 bool had = on.Value;
-                bool now = GUI.Toggle(new Rect(box.x + 3f, box.y + 0.5f * box.height - 10f, Box - 4f, 20f), had, new GUIContent("", on.Hint ?? ""));
+                bool now = GUI.Toggle(new Rect(box.x + 3f, box.y + 0.5f * box.height - 14.5f, Box - 4f, 20f), had, GUIContent.none);   // (level with the name: the lamp's picture hangs under the middle of its place)
                 if (now != had) on.Value = now;
             }
             if (clicked) Go(one);
@@ -790,11 +801,34 @@ namespace Keystone
 
         internal static string Safe(string text) => (text ?? "").Replace("<", "< ");
 
+        /// <summary>
+        /// (Since 0.16.0.) What the foot of the window says of what the mouse is on: a few words, whatever a mod wrote there. The
+        /// first sentence, if it is a short one, and nothing if not: the mods' older versions have whole paragraphs, and the
+        /// setting's name says it (the owner: "Remove all AI subtext gibberish from Keystone").
+        /// </summary>
+        internal static string Brief(string hint)
+        {
+            if (briefOf == hint) return brief;
+            briefOf = hint;
+            string said = (hint ?? "").Trim();
+            // (a version a mod put before its words: "(0.3.0) ")
+            if (said.Length > 4 && said[0] == '(' && char.IsDigit(said[1]) && said.IndexOf(')') is int shut && shut > 0 && shut < 12) said = said.Substring(shut + 1).TrimStart();
+            int nl = said.IndexOf('\n'), stop = said.IndexOf(". ", StringComparison.Ordinal);
+            // (a row's news and errors, on lines of their own, stay)
+            string first = nl >= 0 ? said.Substring(0, nl) : said, rest = nl >= 0 ? said.Substring(nl) : "";
+            stop = first.IndexOf(". ", StringComparison.Ordinal);
+            if (stop > 0) first = first.Substring(0, stop + 1);
+            if (first.Length > 100) first = "";
+            return brief = (first + rest).Trim('\n');
+        }
+        static string briefOf, brief = "";
+
         static string RowText(Listed one, Mod mod, Toggle on)
         {
             var s = new StringBuilder();
             bool off = on != null && !on.Value;
-            s.Append("<b>").Append(Safe(one.Name)).Append("</b>");
+            // (one switched off is grey, as its lamp is dark)
+            s.Append(off ? "<b><color=#8f959b>" : "<b>").Append(Safe(one.Name)).Append(off ? "</color></b>" : "</b>");
             if (one.Version.Length > 0) s.Append("  <size=11><color=").Append(one.Behind ? "#e0b050" : "#a8b0b8").Append(">").Append(Safe(one.Version)).Append("</color></size>");
             Badges(one, s);
             string second = Second(one, mod, on);
@@ -817,13 +851,13 @@ namespace Keystone
 
         static void Badges(Listed one, StringBuilder s)
         {
-            if (one.Behind) s.Append("  <size=11><color=#86d086>newer: ").Append(Safe(one.Latest)).Append("</color></size>");
+            if (one.Behind) s.Append("  <size=11><color=#86d086>update: ").Append(Safe(one.Latest)).Append("</color></size>");
             // (since 0.13.0: a newer release its makers marked a prerelease, to try on its page)
             if (one.PreNewer) s.Append("  <size=11><color=#e0b050>pre-release: ").Append(Safe(one.Pre)).Append("</color></size>");
             // (since 0.9.0: errors its own code has logged this run)
             int errors = one.Mod != null ? one.Mod.Errors : 0;
             if (errors > 0) s.Append("  <size=11><color=#ff8a70>").Append(errors == 1 ? "an error" : errors + " errors").Append("</color></size>");
-            if (one.Note.StartsWith("its library did not load", StringComparison.Ordinal)) s.Append("  <size=11><color=#ff8a70>did not load</color></size>");
+            if (one.Note.StartsWith("Didn't load", StringComparison.Ordinal)) s.Append("  <size=11><color=#ff8a70>didn't load</color></size>");
             foreach (Need need in one.Needs)
                 if (need.Met == null && !need.Game) { s.Append("  <size=11><color=#ff8a70>needs ").Append(Safe(need.Name.Replace("|", " or "))).Append("</color></size>"); break; }
             string range = one.OutOfRange;
@@ -838,26 +872,19 @@ namespace Keystone
 
         static string Ms(double ms) => ms.ToString(ms < 0.095 ? "F3" : ms < 9.95 ? "F2" : "F1", System.Globalization.CultureInfo.InvariantCulture);
 
-        /// <summary>The line under a mod's name: how it is doing (Keystone's mods), or what it is.</summary>
+        /// <summary>The line under a mod's name: nothing for Keystone's own, whatever an older one of them says of itself;
+        /// for another's, what its makers say it is. (Since 0.16.0 no more: the owner, "Remove all AI subtext gibberish from Keystone".)</summary>
         static string Second(Listed one, Mod mod, Toggle on)
         {
-            if (mod != null)
-            {
-                if (on != null && !on.Value) return "off";
-                string said = null;
-                if (mod.Status != null)
-                {
-                    try { said = mod.Status(); }
-                    catch (Exception ex) { said = ex.GetType().Name; }
-                }
-                if (!string.IsNullOrEmpty(said)) return Short(Safe(said), 110);
-                int changed = mod.Changes;
-                return changed == 0 ? "settings as installed" : changed + (changed == 1 ? " setting changed" : " settings changed");
-            }
-            if (one.Base) return "the base the mods above stand on" + (Kit.Own.Changes > 0 ? "; " + Kit.Own.Changes + (Kit.Own.Changes == 1 ? " setting changed" : " settings changed") : "");
-            if (one.About.Length > 0) return Short(Safe(one.About), 110);
-            if (one.Note.Length > 0) return Safe(one.Note);
-            return one.Folders.Count > 0 && one.Folders[0].Length > 0 ? "in GameData/" + Safe(string.Join(", ", one.Folders.ToArray())) : "";
+            if (mod != null || one.Base) return "";
+            return one.About.Length > 0 ? Short(Safe(one.About), 80) : "";
+        }
+
+        /// <summary>What a key does, in a few words: of an older mod's sentence, what stands before its first comma.</summary>
+        internal static string FewWords(string does)
+        {
+            int cut = does.Length > 40 ? does.IndexOfAny(new[] { ',', ';', ':', '(' }) : -1;
+            return cut > 3 ? does.Substring(0, cut).TrimEnd() : does;
         }
 
         static string Short(string text, int most) => text.Length <= most ? text : text.Substring(0, most - 3).TrimEnd() + "...";
@@ -869,9 +896,9 @@ namespace Keystone
             // those words and no more, where it was the first line of its notes)
             string news = "";
             if (one.Behind && one.LatestWhat.Length > 0) news = "\nNew in " + one.Latest + ": " + one.LatestWhat;
-            if (one.PreNewer) news += "\nPre-release " + one.Pre + (one.PreWhat.Length > 0 ? ": " + one.PreWhat : "") + " (for testing: it may have bugs)";
+            if (one.PreNewer) news += "\nPre-release " + one.Pre + (one.PreWhat.Length > 0 ? ": " + one.PreWhat : "") + " (may have bugs)";
             // (and the last error its own code logged, if any: the whole of it is in KSP.log)
-            string error = mod != null && mod.Errors > 0 ? "\nLast error: " + Short(mod.LastError, 160) + " (KSP.log has the rest)" : "";
+            string error = mod != null && mod.Errors > 0 ? "\nLast error: " + Short(mod.LastError, 120) : "";
             return (string.IsNullOrEmpty(about) ? one.Name : about) + (one.Author.Length > 0 ? "  (" + one.Author + ")" : "") + news + error;
         }
 
@@ -879,17 +906,17 @@ namespace Keystone
         void OnlineLine()
         {
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button(new GUIContent("What each mod costs", "How much of each frame every mod takes, and what each loaded from its folder."), GUILayout.Width(160f))) Go(CostsPage);
+            if (GUILayout.Button("Performance", GUILayout.Width(Wide("Performance")))) Go(CostsPage);
             // (since 0.12.0: a bug, an idea or a word of thanks, to the author's inbox)
-            if (GUILayout.Button(new GUIContent("Send feedback", "Write to the author of Keystone's mods: a bug, an idea, what you liked or a question. It goes to the author's inbox."), GUILayout.Width(Wide("Send feedback")))) FeedbackOn(null);
+            if (GUILayout.Button("Send feedback", GUILayout.Width(Wide("Send feedback")))) FeedbackOn(null);
             // (since 0.14.0: in versions that have them)
-            if (Reports.Offered && GUILayout.Button(new GUIContent("Reports", "Small anonymous reports to the mods' author (errors, crashes, how fast the game runs): off unless you switch them on, and all that is in one is shown there."), GUILayout.Width(Wide("Reports")))) Go(ReportsPage);
+            if (Reports.Offered && GUILayout.Button(new GUIContent("Reports", "Anonymous error and speed reports. Off by default."), GUILayout.Width(Wide("Reports")))) Go(ReportsPage);
             IMeter meter = Meter.Best;
             if (meter != null && meter.Running)
             {
                 double all = 0;
                 foreach (Cost cost in meter.Costs) all += cost.Ms;
-                GUILayout.Label("<size=11><color=#9fc8ff>measuring: mods take " + Ms(all) + " ms of a " + meter.Frame.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + " ms frame</color></size>", Rich);
+                GUILayout.Label("<size=11><color=#9fc8ff>mods: " + Ms(all) + " of " + meter.Frame.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + " ms</color></size>", Rich);
             }
             GUILayout.FlexibleSpace();
             GUILayout.EndHorizontal();
@@ -898,7 +925,7 @@ namespace Keystone
             bool now = GUILayout.Toggle(allowed.Value, new GUIContent(allowed.Label, allowed.Hint));
             if (now != allowed.Value) allowed.Value = now;
             GUILayout.FlexibleSpace();
-            if (allowed.Value && GUILayout.Button(new GUIContent(Online.Looking ? "looking" : "Look now", "Ask now for every mod, not only those not looked at today."), GUILayout.Width(90f)) && !Online.Looking) Online.Look(this, true);
+            if (allowed.Value && GUILayout.Button(Online.Looking ? "Checking" : "Check now", GUILayout.Width(90f)) && !Online.Looking) Online.Look(this, true);
             GUILayout.EndHorizontal();
             if (allowed.Value && Online.State.Length > 0) GUILayout.Label("<size=11><color=#9a9a9a>" + Safe(Online.State) + "</color></size>", Rich);
         }
@@ -922,9 +949,9 @@ namespace Keystone
         void Costs()
         {
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button(new GUIContent("All mods", "Back to the list of every mod."), GUILayout.Width(80f))) Go(null);
+            if (GUILayout.Button("All mods", GUILayout.Width(80f))) Go(null);
             GUILayout.Space(6f);
-            GUILayout.Label("<b>What each mod costs</b>", Title, GUILayout.ExpandWidth(true));
+            GUILayout.Label("<b>Performance</b>", Title, GUILayout.ExpandWidth(true));
             GUILayout.EndHorizontal();
             GUILayout.Space(4f);
             if (Event.current.type == EventType.Layout) pageScrolls = pageHigh > room + 1f;
@@ -937,46 +964,42 @@ namespace Keystone
             else
             {
                 bool running = meter.Running;
-                bool wants = GUILayout.Toggle(measure > 0 || (running && measure == 0), new GUIContent("Measure the game's main thread",
-                    "While this is on, every mod's methods that the game or Unity calls (each frame's Update and the rest, its coroutines, what it hangs on events, its patches of the game) are timed. Turning it on holds the game still for a moment while that is set up. It goes off by itself when this window is closed."));
+                bool wants = GUILayout.Toggle(measure > 0 || (running && measure == 0), new GUIContent("Measure mods", "CPU time only. Freezes the game for a moment."));
                 if (wants && !running && measure == 0) measure = 1;
                 if (!wants && running && measure == 0) measure = -1;
                 if (running && meter.Frame > 0.01)
                 {
                     double all = 0;
                     foreach (Cost cost in meter.Costs) all += cost.Ms;
-                    GUILayout.Label("A frame takes " + meter.Frame.ToString("F1", culture) + " ms (" + (1000.0 / meter.Frame).ToString("F0", culture) + " a second). The mods' own work: " + Ms(all) + " ms of it ("
-                                    + (100.0 * all / meter.Frame).ToString("F0", culture) + "%). The measuring itself adds about " + Ms(meter.Itself) + " ms.", Small);
+                    GUILayout.Label("Frame: " + meter.Frame.ToString("F1", culture) + " ms (" + (1000.0 / meter.Frame).ToString("F0", culture) + " fps). Mods: " + Ms(all) + " ms ("
+                                    + (100.0 * all / meter.Frame).ToString("F0", culture) + "%).", Small);
                     bool bytes = meter.Costs.Count > 0 && meter.Costs[0].Bytes >= 0;
-                    Figures("on average, over 3 s", "ms", "% frame", "worst ms", bytes ? "KB made" : "calls", true);
+                    Figures("", "ms", "%", "max ms", bytes ? "KB" : "calls", true);
                     foreach (Cost cost in meter.Costs)
                     {
                         if (cost.Ms < 0.0005 && cost.Calls < 0.01) continue;
-                        string name = cost.Who != null ? Safe(cost.Who.Name) : "<color=#9a9a9a>not any mod's</color>";
+                        string name = cost.Who != null ? Safe(cost.Who.Name) : "<color=#9a9a9a>other</color>";
                         Figures(name, Ms(cost.Ms), (100.0 * cost.Ms / meter.Frame).ToString(cost.Ms / meter.Frame < 0.1 ? "F1" : "F0", culture), Ms(cost.Worst),
                                 bytes ? (cost.Bytes / 1024.0).ToString("F1", culture) : cost.Calls.ToString(cost.Calls < 10 ? "F1" : "F0", culture));
                     }
-                    GUILayout.Label("<color=#9a9a9a>" + Safe(meter.Report) + ".</color>", Small);
                 }
-                else if (running || measure > 0) GUILayout.Label("Measuring: the first figures come in a second.", Small);
-                GUILayout.Label("<color=#9a9a9a>Only the game's main thread is timed. What a mod does on threads of its own (the explosions' smoke is worked out on one) is not in these figures, and nor is the graphics card's time. What the game itself does for a mod's parts (physics, drawing them) is the game's.</color>", Small);
+                else if (running || measure > 0) GUILayout.Label("Measuring...", Small);
             }
 
             GUILayout.Space(6f);
-            GUILayout.Label("<b>Loaded from each mod's folder</b>", Rich);
+            GUILayout.Label("<b>Memory</b>", Rich);
             IList<Meter.Load> loads = Meter.Loaded;
             if (loads.Count == 0) GUILayout.Label("Nothing.", Small);
             else
             {
-                Figures("pictures, models and sounds", "pictures", "models", "sounds", "memory", true);
+                Figures("", "textures", "models", "sounds", "size", true);
                 long sum = 0;
                 foreach (Meter.Load load in loads)
                 {
                     sum += load.Bytes;
                     Figures(Safe(load.Who.Name), load.Pictures.ToString(culture), load.Models.ToString(culture), load.Sounds.ToString(culture), Meter.Size(load.Bytes));
                 }
-                GUILayout.Label("<color=#9a9a9a>" + Meter.Size(sum) + " in all, estimated from each thing's size and form, through the game's own database. What a mod makes for itself while it runs is not counted. Managed memory in use by everything, game and mods together: "
-                                + Meter.Size(GC.GetTotalMemory(false)) + ".</color>", Small);
+                GUILayout.Label("<color=#9a9a9a>" + Meter.Size(sum) + " in all (estimate)</color>", Small);
             }
             GUILayout.EndVertical();
             if (Event.current.type == EventType.Repaint) pageHigh = GUILayoutUtility.GetLastRect().height;
@@ -992,9 +1015,9 @@ namespace Keystone
         void Keys()
         {
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button(new GUIContent("All mods", "Back to the list of every mod."), GUILayout.Width(80f))) Go(null);
+            if (GUILayout.Button("All mods", GUILayout.Width(80f))) Go(null);
             GUILayout.Space(6f);
-            GUILayout.Label("<b>Every mod's keys</b>", Title, GUILayout.ExpandWidth(true));
+            GUILayout.Label("<b>Keys</b>", Title, GUILayout.ExpandWidth(true));
             GUILayout.EndHorizontal();
             // (since 0.11.0: what is said of them all at the head, not the foot, and the keys under each mod's name, 2026-11-06)
             keyRows.Clear();
@@ -1006,7 +1029,7 @@ namespace Keystone
                     if (!(setting is Hotkey key)) continue;
                     string clash = key.Clash() ?? key.GameClash();
                     if (clash != null) clashes++;
-                    keyRows.Add(new KeyLine { Mod = mod, Shown = key.Code == KeyCode.None ? "no key" : key.Shown, Does = key.Label, Clash = clash, Hint = (key.Hint ?? "") + " Its key can be changed on " + mod.Name + "'s page.", Settable = true });
+                    keyRows.Add(new KeyLine { Mod = mod, Shown = key.Code == KeyCode.None ? "no key" : key.Shown, Does = key.Label, Clash = clash, Hint = "Click to change", Settable = true });
                 }
                 // (and the keys it reads by itself, not settings: listed and checked the same, but changed only in the mod, if at all)
                 List<Mod.FixedKey> keys = mod.FixedKeys;
@@ -1014,12 +1037,11 @@ namespace Keystone
                 {
                     string clash = Hotkey.Clash(keys[n].Code, keys[n].Modifier, mod, null, n) ?? Hotkey.GameClash(keys[n].Code, keys[n].Modifier);
                     if (clash != null) clashes++;
-                    keyRows.Add(new KeyLine { Mod = mod, Shown = Hotkey.Spoken(keys[n].Code, keys[n].Modifier), Does = keys[n].Does, Clash = clash, Hint = "A key " + mod.Name + " reads by itself: it cannot be changed here." });
+                    keyRows.Add(new KeyLine { Mod = mod, Shown = Hotkey.Spoken(keys[n].Code, keys[n].Modifier), Does = FewWords(keys[n].Does), Clash = clash, Hint = "Can't be changed" });
                 }
             }
             int count = keyRows.Count;
-            GUILayout.Label(count == 0 ? "No mod has a key of its own." : count + (count == 1 ? " key" : " keys") + (clashes == 0 ? ", none the same as another's or the game's." : ", <color=#e0a040>" + clashes + " the same as another's or the game's</color>: a click goes to the mod, where it can be changed."), Small);
-            GUILayout.Label("<color=#9a9a9a>" + Safe(Hotkey.ModifierName) + " is the game's modifier key: a key with it is pressed with it held. It is set in the game's settings (Input, \"Modifier key\"). A key in brackets is a setting, changed on its mod's page.</color>", Small);
+            GUILayout.Label(count == 0 ? "No keys." : count + (count == 1 ? " key" : " keys") + (clashes == 0 ? ", no conflicts" : ", <color=#e0a040>" + clashes + (clashes == 1 ? " conflict" : " conflicts") + "</color>"), Small);
             GUILayout.Space(4f);
             if (Event.current.type == EventType.Layout) pageScrolls = pageHigh > room + 1f;
             if (pageScrolls) pageScroll = GUILayout.BeginScrollView(pageScroll, false, true, GUIStyle.none, GUI.skin.verticalScrollbar, GUILayout.Height(room));
@@ -1031,7 +1053,7 @@ namespace Keystone
                 {
                     if (under != null) GUILayout.Space(4f);
                     under = one.Mod;
-                    Heading(Safe(under.Name), "Click a key to go to " + under.Name + "'s page.");
+                    Heading(Safe(under.Name));
                 }
                 KeyRow(one);
             }
@@ -1050,7 +1072,7 @@ namespace Keystone
         {
             var line = new StringBuilder();
             line.Append(Safe(one.Does));
-            if (one.Clash != null) line.Append("\n<size=11><color=#e0a040>also ").Append(Safe(one.Clash)).Append("</color></size>");
+            if (one.Clash != null) line.Append("\n<size=11><color=#e0a040>same as ").Append(Safe(one.Clash)).Append("</color></size>");
             GUILayout.BeginHorizontal();
             string cap = one.Settable ? "<color=#ffe08a>[" + Safe(one.Shown) + "]</color>" : "<b>" + Safe(one.Shown) + "</b>";
             bool clicked = GUILayout.Button(new GUIContent(cap, one.Hint), RowStyle, GUILayout.Width(KeyCapWide));
@@ -1073,16 +1095,16 @@ namespace Keystone
             List<Listed> order = Showing();
             int at = order.IndexOf(one);
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button(new GUIContent("All mods", "Back to the list of every mod."), GUILayout.Width(80f))) Go(null);
+            if (GUILayout.Button("All mods", GUILayout.Width(80f))) Go(null);
             GUILayout.Space(6f);
             // (a long name goes onto a second line rather than pushing the buttons out of the window)
             GUILayout.Label("<b>" + Safe(one.Name) + "</b>  <size=11><color=#a0a0a0>" + Safe(one.Version) + "</color></size>", Title, GUILayout.ExpandWidth(true));
             // (since 0.12.0: for Keystone's own mods, which have one author, a message to that author about this one)
-            if (mod != null && GUILayout.Button(new GUIContent("Feedback", "Write to the author about " + one.Name + ": a bug, an idea, what you liked or a question."), GUILayout.Width(Wide("Feedback")))) FeedbackOn(mod);
+            if (mod != null && GUILayout.Button("Feedback", GUILayout.Width(Wide("Feedback")))) FeedbackOn(mod);
             if (order.Count > 1)
             {
-                if (GUILayout.Button(new GUIContent("<", "The mod before this one in the list."), GUILayout.Width(26f))) Go(order[at <= 0 ? order.Count - 1 : at - 1]);
-                if (GUILayout.Button(new GUIContent(">", "The mod after this one in the list."), GUILayout.Width(26f))) Go(order[at < 0 || at >= order.Count - 1 ? 0 : at + 1]);
+                if (GUILayout.Button("<", GUILayout.Width(26f))) Go(order[at <= 0 ? order.Count - 1 : at - 1]);
+                if (GUILayout.Button(">", GUILayout.Width(26f))) Go(order[at < 0 || at >= order.Count - 1 ? 0 : at + 1]);
             }
             GUILayout.EndHorizontal();
             string about = mod != null && !one.Base ? mod.About : one.About;
@@ -1115,18 +1137,18 @@ namespace Keystone
                     catch (ExitGUIException) { throw; }
                     catch (Exception ex) { GUILayout.Label(setting.Label + ": " + ex.Message); }
                 }
-                if (hidden > 0) GUILayout.Label("<color=#9a9a9a>" + hidden + (hidden == 1 ? " more setting" : " more settings") + ", finer details, in Advanced at the head of the page.</color>", Small);
+                if (hidden > 0) GUILayout.Label("<color=#9a9a9a>" + hidden + " more in Advanced</color>", Small);
                 // (since 0.11.0) The keys the mod reads by itself, which are not settings and so were on no page but the page of every
                 // key: Alt+N was not on Kerbal News's page but in its words at the top, 2026-11-06.
                 List<Mod.FixedKey> fixedKeys = mod.FixedKeys;
                 if (fixedKeys.Count > 0)
                 {
                     GUILayout.Space(4f);
-                    GUILayout.Label(new GUIContent("<b>Keys</b>", "Keys " + mod.Name + " reads by itself: they cannot be changed here. Every mod's keys are in one list from the head of the list of mods."), Rich);
+                    GUILayout.Label("<b>Keys</b>", Rich);
                     for (int n = 0; n < fixedKeys.Count; n++)
                     {
                         string clash = Hotkey.Clash(fixedKeys[n].Code, fixedKeys[n].Modifier, mod, null, n) ?? Hotkey.GameClash(fixedKeys[n].Code, fixedKeys[n].Modifier);
-                        GUILayout.Label("<b>" + Safe(Hotkey.Spoken(fixedKeys[n].Code, fixedKeys[n].Modifier)) + "</b>  " + Safe(fixedKeys[n].Does) + (clash != null ? "  <color=#e0a040>also " + Safe(clash) + "</color>" : ""), Small);
+                        GUILayout.Label("<b>" + Safe(Hotkey.Spoken(fixedKeys[n].Code, fixedKeys[n].Modifier)) + "</b>  " + Safe(FewWords(fixedKeys[n].Does)) + (clash != null ? "  <color=#e0a040>same as " + Safe(clash) + "</color>" : ""), Small);
                     }
                 }
                 if (mod.Panel != null)
@@ -1137,6 +1159,7 @@ namespace Keystone
                 }
                 GUILayout.Space(8f);
             }
+            if (mod != null) FriendsOf(one);
             AboutIt(one, mod != null);
             GUILayout.EndVertical();
             if (Event.current.type == EventType.Repaint) pageHigh = GUILayoutUtility.GetLastRect().height;
@@ -1144,68 +1167,53 @@ namespace Keystone
             if (Event.current.type == EventType.Repaint) partShown = GUILayoutUtility.GetLastRect().height;
         }
 
-        static readonly GUIContent[] Views = { new GUIContent("Simple", "The settings most worth knowing."), new GUIContent("Advanced", "Every setting, down to the finest details. The same for every mod's page.") };
+        static readonly string[] Views = { "Simple", "Advanced" };
         int viewWanted = -1;
-
-        static string Ago(DateTime at)
-        {
-            TimeSpan since = DateTime.UtcNow - at;
-            if (since.TotalMinutes < 2) return "just now";
-            if (since.TotalHours < 2) return (int)since.TotalMinutes + " minutes ago";
-            if (since.TotalDays < 2) return (int)since.TotalHours + " hours ago";
-            return (int)since.TotalDays + " days ago";
-        }
 
         /// <summary>What is known of a mod: who made it, its addresses, what it needs and what needs it, what game it is made for, where it is.</summary>
         void AboutIt(Listed one, bool hasSettings)
         {
-            if (hasSettings) GUILayout.Label("<b>About it</b>", Rich);
-            var said = new StringBuilder();
+                        var said = new StringBuilder();
             if (one.Author.Length > 0) said.Append("By ").Append(Safe(one.Author)).Append(". ");
-            if (one.Licence.Length > 0) said.Append("Licence: ").Append(Safe(one.Licence)).Append(". ");
+            if (one.Licence.Length > 0) said.Append("License: ").Append(Safe(one.Licence)).Append(".");
             if (said.Length > 0) GUILayout.Label(said.ToString(), Small);
             if (one.Note.Length > 0) GUILayout.Label("<color=#e0b050>" + Safe(one.Note) + "</color>", Small);
 
             if (one.Links.Count > 0)
             {
                 var names = new GUIContent[one.Links.Count];
-                for (int n = 0; n < names.Length; n++) names[n] = new GUIContent(one.Links[n][0], "Opens " + one.Links[n][1] + " in your web browser.");
+                for (int n = 0; n < names.Length; n++) names[n] = new GUIContent(one.Links[n][0], one.Links[n][1]);
                 int clicked = GUILayout.SelectionGrid(-1, names, Mathf.Min(names.Length, 4), Link);
                 if (clicked >= 0 && clicked < one.Links.Count) Application.OpenURL(one.Links[clicked][1]);
             }
 
             if (one.Needs.Count > 0)
             {
-                var needs = new StringBuilder("Needs: ");
-                for (int n = 0; n < one.Needs.Count; n++)
+                // (since 0.16.0: of one of these mods only what is missing; that it stands on Keystone is no news here)
+                var needs = new StringBuilder();
+                foreach (Need need in one.Needs)
                 {
-                    Need need = one.Needs[n];
-                    if (n > 0) needs.Append(", ");
-                    if (need.Met != null) needs.Append(Safe(need.Met.Name)).Append(need.Met.Version.Length > 0 ? " " + Safe(need.Met.Version) : "");
-                    else if (need.Game) needs.Append(Safe(need.Name.Replace("-DLC", "")).Replace("MakingHistory", "Making History").Replace("BreakingGround", "Breaking Ground")).Append(" (part of the game)");
-                    else needs.Append("<color=#ff8a70>").Append(Safe(need.Name.Replace("|", " or "))).Append(", which is not installed</color>");
-                    if (need.Version.Length > 0 && need.Met != null) needs.Append(" (asks for ").Append(Safe(need.Version)).Append(")");
+                    bool missing = need.Met == null && !need.Game;
+                    if (hasSettings && !missing) continue;
+                    if (needs.Length > 0) needs.Append(", ");
+                    if (need.Met != null) needs.Append(Safe(need.Met.Name));
+                    else if (need.Game) needs.Append(Safe(need.Name.Replace("-DLC", "")).Replace("MakingHistory", "Making History").Replace("BreakingGround", "Breaking Ground"));
+                    else needs.Append("<color=#ff8a70>").Append(Safe(need.Name.Replace("|", " or "))).Append(need.Version.Length > 0 ? " " + Safe(need.Version) : "").Append(" (missing)</color>");
                 }
-                GUILayout.Label(needs.ToString(), Small);
+                if (needs.Length > 0) GUILayout.Label("Needs " + needs, Small);
             }
-            if (one.NeededBy.Count > 0)
+            if (one.NeededBy.Count > 0 && !one.Base)
             {
                 var by = new List<string>();
                 foreach (Listed other in one.NeededBy) by.Add(Safe(other.Name));
-                GUILayout.Label("Needed by: " + string.Join(", ", by.ToArray()), Small);
+                GUILayout.Label("Needed by " + string.Join(", ", by.ToArray()), Small);
             }
-            if (one.KspMin.Length > 0 || one.KspMax.Length > 0)
-            {
-                // (a version of the game given as two numbers is any of its kind: "1.12" is 1.12.x)
-                string most = one.KspMax.Split('.').Length == 2 ? one.KspMax + ".x" : one.KspMax, least = one.KspMin;
-                string range = least == one.KspMax || least.Length == 0 ? most : one.KspMax.Length == 0 ? least + " or later" : least + " to " + most;
-                bool outside = one.OutOfRange.Length > 0;
-                GUILayout.Label((outside ? "<color=#e0b050>" : "") + "Made for KSP " + Safe(range) + " (this game is " + Listing.GameVersion + ")" + (outside ? "</color>" : ""), Small);
-            }
-            string how = one.ByCkan ? (one.AsDependency ? "Installed by CKAN, because another mod needed it." : "Installed by CKAN.") : Listing.UsesCkan ? "Not installed by CKAN." : "";
-            string where = one.Folders.Count > 0 && (one.Folders.Count > 1 || one.Folders[0].Length > 0) ? "In GameData/" + Safe(string.Join(", GameData/", one.Folders.ToArray())) + ". " : "";
-            string libraries = one.Libraries.Count > 0 ? "Libraries: " + Safe(string.Join(", ", one.Libraries.ToArray())) + "." : "";
-            if (how.Length + where.Length + libraries.Length > 0) GUILayout.Label("<color=#a8a8a8>" + where + libraries + (how.Length > 0 ? " " + how : "") + "</color>", Small);
+            // (only where it is not made for this game: what is as it should be needs no word)
+            string outside = one.OutOfRange;
+            if (outside.Length > 0) GUILayout.Label("<color=#e0b050>" + char.ToUpperInvariant(outside[0]) + Safe(outside.Substring(1)) + "</color>", Small);
+            string where = one.Folders.Count > 0 && (one.Folders.Count > 1 || (one.Folders[0].Length > 0 && !hasSettings)) ? "GameData/" + Safe(string.Join(", GameData/", one.Folders.ToArray())) : "";
+            if (one.ByCkan) where += (where.Length > 0 ? "  ·  " : "") + "CKAN";
+            if (where.Length > 0) GUILayout.Label("<color=#a8a8a8>" + where + "</color>", Small);
 
             // Its tags, each a button that shows every mod with it.
             if (one.Tags.Count > 0)
@@ -1213,10 +1221,10 @@ namespace Keystone
                 var tagged = new GUIContent[one.Tags.Count];
                 for (int n = 0; n < tagged.Length; n++)
                 {
-                    string tag = one.Tags[n], means = Listing.TagMeans(tag);
+                    string tag = one.Tags[n];
                     int with = 0;
                     foreach (Listed other in Listing.All) if (other.Tags.Contains(tag)) with++;
-                    tagged[n] = new GUIContent(Listing.TagName(tag) + " (" + with + ")", "Shows the mods with CKAN's tag " + tag + (means.Length > 0 ? ": " + means : "") + ".");
+                    tagged[n] = new GUIContent(Listing.TagName(tag) + " (" + with + ")");
                 }
                 int clicked = GUILayout.SelectionGrid(-1, tagged, Mathf.Min(tagged.Length, 4), Link);
                 if (clicked >= 0 && clicked < one.Tags.Count) { searchTyped = "#" + one.Tags[clicked]; filterWanted = 0; Go(null); }
@@ -1225,13 +1233,13 @@ namespace Keystone
             // What was learnt online, if the player allows looking.
             if (one.LatestAt != default(DateTime))
             {
-                string newest = one.Behind ? "<color=#86d086>A newer version is out: " + Safe(one.Latest) + "</color>"
+                string newest = one.Behind ? "<color=#86d086>Update available: " + Safe(one.Latest) + "</color>"
                     // (since 0.13.0: the pre-release itself, put in by Keystone or by hand)
-                    : one.Pre.Length > 0 && Listing.Newer(Online.Core(one.Pre), one.Version) == 0 ? "<color=#e0b050>This is a pre-release</color>, for testing" + (one.Latest.Length > 0 ? " (the newest full release is " + Safe(one.Latest) + ")" : "")
-                    : (one.PreNewer ? "This is the newest full release" : "This is the newest version") + (one.Latest.Length > 0 && one.Latest != one.Version ? " (" + Safe(one.Latest) + " online)" : "");
+                    : one.Pre.Length > 0 && Listing.Newer(Online.Core(one.Pre), one.Version) == 0 ? "<color=#e0b050>Pre-release</color>"
+                    : "Up to date";
                 GUILayout.BeginHorizontal();
-                GUILayout.Label(newest + "  <color=#9a9a9a>(" + Safe(one.LatestFrom) + ", " + Ago(one.LatestAt) + ")</color>", Small);
-                if (one.LatestPage.StartsWith("https://", StringComparison.OrdinalIgnoreCase) && GUILayout.Button(new GUIContent("Details", "What is new in it, in full, on its GitHub page: opens " + one.LatestPage + " in your web browser."), Link, GUILayout.Width(70f)))
+                GUILayout.Label(newest, Small);
+                if (one.LatestPage.StartsWith("https://", StringComparison.OrdinalIgnoreCase) && GUILayout.Button(new GUIContent("Details", "Opens GitHub"), Link, GUILayout.Width(70f)))
                     Application.OpenURL(one.LatestPage);
                 GUILayout.EndHorizontal();
                 // (since 0.13.0: what is new in it in a few words, as its makers put it for Keystone, and no more: the rest is
@@ -1248,7 +1256,7 @@ namespace Keystone
                         GUILayout.BeginHorizontal();
                         GUI.enabled = !Updater.Busy;
                         string size = one.LatestZipBytes > 0 ? " (" + (one.LatestZipBytes >= 1048576 ? (one.LatestZipBytes / 1048576.0).ToString("F1") + " MB" : (one.LatestZipBytes / 1024.0).ToString("F0") + " KB") + ")" : "";
-                        if (GUILayout.Button(new GUIContent("Update to " + Safe(one.Latest), "Fetches its newest release" + size + " from its GitHub page, checks that it holds only " + Safe(one.Name) + "'s own folders, and puts it in their place (on Windows, when you close the game). The old version is kept in Keystone/Replaced, beside GameData. Used from the next start."), GUILayout.Width(150f)))
+                        if (GUILayout.Button(new GUIContent("Update to " + Safe(one.Latest), "Download" + size), GUILayout.Width(150f)))
                             Updater.Begin(this, one);
                         GUI.enabled = true;
                         if (updating.Length > 0) GUILayout.Label(Safe(updating), Small);
@@ -1257,50 +1265,47 @@ namespace Keystone
                     else if (cannot.Length > 0) GUILayout.Label("<color=#9a9a9a>" + Safe(cannot) + "</color>", Small);
                     else if (updating.Length > 0) GUILayout.Label(Safe(updating), Small);
                 }
-                // (since 0.13.0: a newer release its makers marked a prerelease. Offered here only, and put in only after the
-                // player has been told it is one: the owner, "if someone does want to update, it notifies them that it's
-                // pre-release and there may be bugs")
+                // (since 0.13.0: a newer release its makers marked a prerelease; since 0.16.0 its button is an Update like any other
+                // with a note beside it: the owner, "people can update mods on keystone even if they pre-release, it'll just have
+                // a note saying pre-release")
                 if (one.PreNewer)
                 {
                     GUILayout.BeginHorizontal();
                     GUILayout.Label("<color=#e0b050>Pre-release " + Safe(one.Pre) + "</color>" + (one.PreWhat.Length > 0 ? ": " + Safe(one.PreWhat) : ""), Small);
-                    if (one.PrePage.StartsWith("https://", StringComparison.OrdinalIgnoreCase) && GUILayout.Button(new GUIContent("Details", "What is in the pre-release, in full, on its GitHub page: opens " + one.PrePage + " in your web browser."), Link, GUILayout.Width(70f)))
+                    if (one.PrePage.StartsWith("https://", StringComparison.OrdinalIgnoreCase) && GUILayout.Button(new GUIContent("Details", "Opens GitHub"), Link, GUILayout.Width(70f)))
                         Application.OpenURL(one.PrePage);
                     GUILayout.EndHorizontal();
                     if (Updater.CanUpdatePre(one, out string cannotPre))
                     {
-                        string size = one.PreZipBytes > 0 ? " (" + (one.PreZipBytes >= 1048576 ? (one.PreZipBytes / 1048576.0).ToString("F1") + " MB" : (one.PreZipBytes / 1024.0).ToString("F0") + " KB") + ")" : "";
-                        if (!preAsked.Contains(one.Id))
-                        {
-                            GUILayout.BeginHorizontal();
-                            GUI.enabled = !Updater.Busy;
-                            if (GUILayout.Button(new GUIContent("Try the pre-release", "A test version" + size + ", before its release: you are asked first."), GUILayout.Width(180f)))
-                                preAsked.Add(one.Id);
-                            GUI.enabled = true;
-                            if (updatingPre.Length > 0) GUILayout.Label(Safe(updatingPre), Small);
-                            GUILayout.EndHorizontal();
-                        }
-                        else
-                        {
-                            GUILayout.Label("<color=#e0b050>" + Safe(one.Pre) + " is a pre-release: a test version, and it may have bugs.</color> The version you have now is kept in Keystone/Replaced, beside GameData, to go back to. Used from the next start.", Small);
-                            GUILayout.BeginHorizontal();
-                            GUI.enabled = !Updater.Busy;
-                            if (GUILayout.Button(new GUIContent("Update to the pre-release", "Fetches " + Safe(one.Pre) + size + " from its GitHub page, checks that it holds only " + Safe(one.Name) + "'s own folders, and puts it in their place (on Windows, when you close the game)."), GUILayout.Width(180f)))
-                            {
-                                preAsked.Remove(one.Id);
-                                Updater.Begin(this, one, true);
-                            }
-                            GUI.enabled = true;
-                            if (GUILayout.Button("Cancel", GUILayout.Width(70f))) preAsked.Remove(one.Id);
-                            GUILayout.EndHorizontal();
-                        }
+                        GUILayout.BeginHorizontal();
+                        GUI.enabled = !Updater.Busy;
+                        if (GUILayout.Button(new GUIContent("Update to " + Safe(Online.Core(one.Pre)), one.PreZipBytes > 0 ? "Download (" + Updater.Size(one.PreZipBytes) + ")" : ""), GUILayout.Width(150f)))
+                            Updater.Begin(this, one, true);
+                        GUI.enabled = true;
+                        GUILayout.Label(updatingPre.Length > 0 ? Safe(updatingPre) : "<color=#e0b050>Pre-release, may have bugs</color>", Small);
+                        GUILayout.EndHorizontal();
                     }
                     else if (cannotPre.Length > 0) GUILayout.Label("<color=#9a9a9a>" + Safe(cannotPre) + "</color>", Small);
                     else if (updatingPre.Length > 0) GUILayout.Label(Safe(updatingPre), Small);
                 }
+                // (since 0.16.0: and the way back from one)
+                if (one.OnPre)
+                {
+                    if (Updater.CanGoBack(one, out string cannotBack))
+                    {
+                        GUILayout.BeginHorizontal();
+                        GUI.enabled = !Updater.Busy;
+                        if (GUILayout.Button(new GUIContent("Go back to " + Safe(one.Latest), "The last stable version"), GUILayout.Width(150f)))
+                            Updater.Begin(this, one, false, true);
+                        GUI.enabled = true;
+                        if (updatingPre.Length > 0 && !one.PreNewer) GUILayout.Label(Safe(updatingPre), Small);
+                        GUILayout.EndHorizontal();
+                    }
+                    else if (cannotBack.Length > 0 && !one.PreNewer) GUILayout.Label("<color=#9a9a9a>" + Safe(cannotBack) + "</color>", Small);
+                }
             }
             else if (one.Remote.Length > 0 || one.GitHub.Length > 0)
-                GUILayout.Label("<color=#9a9a9a>" + (Online.Allowed ? "Not looked for online yet." : "Whether a newer version is out can be looked for online: the switch is at the foot of the list.") + "</color>", Small);
+                GUILayout.Label("<color=#9a9a9a>" + (Online.Allowed ? "Not checked for updates yet" : "Update checks are off") + "</color>", Small);
         }
 
 #if DEV
@@ -1403,6 +1408,7 @@ namespace Keystone
             if (string.IsNullOrEmpty(name) || name == "list") { Instance.Go(null); return "the list"; }
             if (name == "costs") { Instance.Go(CostsPage); return "what each mod costs"; }
             if (name == "updates") { Instance.Go(UpdatesPage); return "the page of updates"; }
+            if (name == "friends") { Instance.Go(FriendsPage); return "the page of mods that go well with these"; }
             foreach (Listed one in Listing.All)
                 if (string.Equals(one.Name, name, StringComparison.OrdinalIgnoreCase) || string.Equals(one.Id, name, StringComparison.OrdinalIgnoreCase)) { Instance.Go(one); return one.Name; }
             return "no mod named " + name;

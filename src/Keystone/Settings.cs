@@ -90,9 +90,11 @@ namespace Keystone
             format = "F" + Mathf.Clamp(decimals, 0, 4);
             first = this.value = Mathf.Clamp(value, least, most);
             step = Mathf.Pow(10f, -Mathf.Clamp(decimals, 0, 4));
+            // (its box: wide enough for its longest figure. Until 0.16.0 every box was one width, and "30000" and "0.0020" were cut.)
+            wide = Mathf.Max(least.ToString(format, Plain).Length, most.ToString(format, Plain).Length) > 5 ? 64f : 50f;
         }
 
-        readonly float step;
+        readonly float step, wide;
 
         public float Value
         {
@@ -125,7 +127,7 @@ namespace Keystone
             if (slid != value) { typing = null; Value = slid; }
             // The figure can be typed as well as slid to. (What is being typed is left as typed until the player has
             // done with it: "1." on the way to "1.5" must not be tidied back to "1".)
-            string now = Host.Typed(Host.TypedName + Owner.Name + ":" + Key, typing ?? value.ToString(format, Plain), 50f, out bool entered, out bool mine);
+            string now = Host.Typed(Host.TypedName + Owner.Name + ":" + Key, typing ?? value.ToString(format, Plain), wide, out bool entered, out bool mine);
             if (mine) typing = now;
             if (typing != null && (entered || !mine))
             {
@@ -161,8 +163,58 @@ namespace Keystone
         internal override void Read(string text)
         {
             int at = Array.IndexOf(Options, text);
+            if (at < 0 && text != null && Renamed.TryGetValue(text, out string now)) at = Array.IndexOf(Options, now);
             if (at >= 0) value = at;
         }
+
+        // (since 0.16.0) options that have had another name: a player's kept choice, set or code with the old one is still read
+        static readonly Dictionary<string, string> Renamed = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            { "of the true shape, on the ground", "normal" },
+            { "of the squashed shape", "flat" },
+            { "false colour", "false color" },
+            { "the ship", "ship" },
+            { "the middle", "center" },
+            { "by hand", "manual" },
+            { "left alone", "game" },
+            { "by the camera", "camera" },
+            { "a cut", "cut" },
+            { "a dissolve", "dissolve" },
+            { "through black", "fade to black" },
+            { "with thirds", "thirds" },
+            { "centre-weighted", "center" },
+            { "stay here and follow", "stay and follow" },
+            { "circle the ship", "orbit" },
+            { "track from afar", "track from far" },
+            { "the ship and its target", "ship and target" },
+            { "by an engineer, with repair kits", "engineer with kits" },
+            { "by any kerbal, no kits needed", "any kerbal" },
+            { "white, negative, colour", "white, negative, color" },
+            { "black and white only", "black and white" },
+            { "white and colour only", "white and color" },
+            { "only the big moments", "big moments" },
+            { "no", "off" },
+            { "any colour", "any color" },
+            { "people's", "human" },
+            { "plays on", "keeps playing" },
+            { "if nothing else does", "auto" },
+            { "lower", "low" },
+            { "middle", "medium" },
+            { "higher", "high" },
+            { "As it comes", "Auto" },
+            { "your picture", "your image" },
+            { "the screen's", "1x" },
+            { "twice", "2x" },
+            { "three times", "3x" },
+            { "four times", "4x" },
+            { "only looks at it", "watches" },
+            { "takes hold, then lets go", "grabs, then lets go" },
+            { "takes it", "takes the craft" },
+            { "every world without ground", "every gas giant" },
+            { "still", "off" },
+            { "as it comes", "natural" },
+            { "always some", "always" },
+        };
 
         internal override string Write() => Options[value];
         internal override void Reset() { if (value != first) { value = first; Touch(); } }
@@ -170,10 +222,21 @@ namespace Keystone
 
         int columns;
         float workedFor;
-        bool above;
+        bool above, open, shown;
+        const int Folds = 8;
 
         internal override void Draw()
         {
+            // (since 0.16.0: a long list, the camera's fifty bodies or the kinds of weather, is folded away behind the one chosen)
+            if (Options.Length > Folds)
+            {
+                if (Event.current.type == EventType.Layout) shown = open;
+                GUILayout.BeginHorizontal();
+                GUILayout.Label(Name, GUILayout.Width(Host.LabelWidth));
+                if (GUILayout.Button(new GUIContent("  " + Options[value], Host.FoldMark(shown)), GUILayout.MaxWidth(Host.PageWide - Host.LabelWidth))) open = !open;
+                GUILayout.EndHorizontal();
+                if (!shown) return;
+            }
             // (as many to a row as fit beside the label: long names one or two to a row, so that the page is never made wider than the
             // window. Since 0.12.0: worked out again when the window is made wider or narrower, which it was not,
             // so that a narrowed window cut off the page's right edge; with room left for the margins and the bar to scroll by; and the
@@ -182,12 +245,21 @@ namespace Keystone
             {
                 workedFor = Host.PageWide;
                 float widest = 0f, room = Host.PageWide - 10f;
-                foreach (string option in Options) widest = Mathf.Max(widest, GUI.skin.button.CalcSize(new GUIContent(option)).x);
+                GUIStyle style = Options.Length > Folds ? Host.Tight : GUI.skin.button;
+                foreach (string option in Options) widest = Mathf.Max(widest, style.CalcSize(new GUIContent(option)).x);
                 int Fit(float wide) => Mathf.Clamp(Mathf.FloorToInt(wide / Mathf.Max(1f, Mathf.Ceil(widest + 6f))), 1, Mathf.Min(Options.Length, 3));
-                above = Fit(room - Host.LabelWidth) < 2 && Options.Length > 2 && Fit(room) > 1;
+                above = Options.Length > Folds || (Fit(room - Host.LabelWidth) < 2 && Options.Length > 2 && Fit(room) > 1);
                 columns = Fit(above ? room : room - Host.LabelWidth);
             }
             if (columns == 0) columns = 1;
+            if (Options.Length > Folds)
+            {
+                // (the whole width, in small print, so that most are seen at once; the list shut by a choice from it, the same one too)
+                int two = Mathf.Max(1, Mathf.Min(3, columns));
+                int picked = GUILayout.SelectionGrid(-1, Options, two, Host.Tight, GUILayout.MaxWidth(Host.PageWide - 10f));
+                if (picked >= 0) { Value = picked; open = false; }
+                return;
+            }
             if (above) GUILayout.Label(Name);
             else
             {
@@ -414,7 +486,7 @@ namespace Keystone
             GUILayout.BeginHorizontal();
             GUILayout.Label(Name, GUILayout.Width(Host.LabelWidth));
             bool choosing = Choosing == this;
-            if (GUILayout.Button(new GUIContent(choosing ? "press a key" : Shown, choosing ? "Press the key, with " + ModifierName + " held if it is to be with it. Esc: leave it as it was; Backspace: no key." : Hint ?? ""), GUILayout.Width(120f)))
+            if (GUILayout.Button(new GUIContent(choosing ? "press a key" : Shown, choosing ? "Esc cancels, Backspace clears" : Hint ?? ""), GUILayout.Width(120f)))
                 Choosing = choosing ? null : this;
             string clash = Clash() ?? GameClash();
             if (clash != null) GUILayout.Label("<color=#e0a040>also " + clash + "</color>", Host.Small);

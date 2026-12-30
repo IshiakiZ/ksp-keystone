@@ -64,10 +64,10 @@ namespace Keystone
             why = "";
             if (one == null || !one.Behind) return false;
             if (done.Contains(one.Id)) { why = Said(one); return false; }
-            if (one.ByCkan) { why = "Installed by CKAN: update it with CKAN, which keeps a record of every file it put in."; return false; }
-            if (one.LatestZip.Length == 0) { why = "Its newest release has no download Keystone can use (a zip of the mod's folders on its GitHub page)."; return false; }
-            if (!FromItsRepository(one, one.LatestZip)) { why = "Its newest release's download is not on its own GitHub repository."; return false; }
-            if (OwnFolders(one).Count == 0) { why = "It has no folder of its own in GameData to put a new version in."; return false; }
+            if (one.ByCkan) { why = "Update this one in CKAN."; return false; }
+            if (one.LatestZip.Length == 0) { why = "Get this one from its GitHub page."; return false; }
+            if (!FromItsRepository(one, one.LatestZip)) { why = "Get this one from its GitHub page."; return false; }
+            if (OwnFolders(one).Count == 0) { why = "Get this one from its GitHub page."; return false; }
             return true;
         }
 
@@ -101,21 +101,77 @@ namespace Keystone
             why = "";
             if (one == null || !one.PreNewer) return false;
             if (done.Contains(one.Id)) { why = Said(one); return false; }
-            if (one.ByCkan) { why = "Installed by CKAN: CKAN offers no pre-releases."; return false; }
-            if (one.PreZip.Length == 0) { why = "The pre-release has no download Keystone can use (a zip of the mod's folders on its GitHub page)."; return false; }
-            if (!FromItsRepository(one, one.PreZip)) { why = "The pre-release's download is not on its own GitHub repository."; return false; }
-            if (OwnFolders(one).Count == 0) { why = "It has no folder of its own in GameData to put a new version in."; return false; }
+            if (one.ByCkan) { why = "Installed with CKAN, which has no pre-releases."; return false; }
+            if (one.PreZip.Length == 0) { why = "Get this one from its GitHub page."; return false; }
+            if (!FromItsRepository(one, one.PreZip)) { why = "Get this one from its GitHub page."; return false; }
+            if (OwnFolders(one).Count == 0) { why = "Get this one from its GitHub page."; return false; }
             return true;
         }
 
         /// <summary>
-        /// The player pressed the button: fetch, read through, unpack, and put in (or, on Windows, ready to be put in when the
-        /// game closes). With pre, the newer prerelease (CanUpdatePre) in place of the newest release.
+        /// (Since 0.16.0, the owner: "a button to revert to last stable version if they want".) Whether the pre-release that is
+        /// installed can be changed back for the mod's newest release that is not one.
         /// </summary>
-        public static void Begin(MonoBehaviour host, Listed one, bool pre = false)
+        public static bool CanGoBack(Listed one, out string why)
         {
-            if (Busy || host == null || !(pre ? CanUpdatePre(one, out string _) : CanUpdate(one, out string _))) return;
-            host.StartCoroutine(Run(one, pre));
+            why = "";
+            if (one == null || !one.OnPre) return false;
+            if (done.Contains(one.Id)) { why = Said(one); return false; }
+            if (one.ByCkan) return false;
+            if (one.LatestZip.Length == 0 || !FromItsRepository(one, one.LatestZip) || OwnFolders(one).Count == 0) { why = "Get " + one.Latest + " from its GitHub page."; return false; }
+            string by = NeededBy(one, one.Latest);
+            if (by.Length > 0) { why = by + " needs this version."; return false; }
+            return true;
+        }
+
+        static readonly Dictionary<string, string> neededBy = new Dictionary<string, string>();
+
+        /// <summary>A mod whose library asks the game for a newer version of this one than the one given ("": none). Only where a mod's library goes by the mod's own version numbers.</summary>
+        static string NeededBy(Listed one, string version)
+        {
+            string key = one.Id + " " + version;
+            if (neededBy.TryGetValue(key, out string known)) return known;
+            string by = "";
+            try
+            {
+                int[] to = Two(version), has = Two(one.Version);
+                foreach (System.Reflection.Assembly own in one.Assemblies)
+                    foreach (System.Reflection.CustomAttributeData a in own.GetCustomAttributesData())
+                    {
+                        if (a.AttributeType.Name != "KSPAssembly" || a.ConstructorArguments.Count < 3) continue;
+                        string name = a.ConstructorArguments[0].Value as string;
+                        if (!(a.ConstructorArguments[1].Value is int m) || !(a.ConstructorArguments[2].Value is int n) || m != has[0] || n != has[1]) continue;
+                        foreach (Listed other in Listing.All)
+                        {
+                            if (other == one || by.Length > 0) continue;
+                            foreach (System.Reflection.Assembly its in other.Assemblies)
+                                foreach (System.Reflection.CustomAttributeData d in its.GetCustomAttributesData())
+                                    if (d.AttributeType.Name == "KSPAssemblyDependency" && d.ConstructorArguments.Count >= 3 && d.ConstructorArguments[0].Value as string == name
+                                        && d.ConstructorArguments[1].Value is int dm && d.ConstructorArguments[2].Value is int dn && (dm > to[0] || dm == to[0] && dn > to[1])) by = other.Name;
+                        }
+                    }
+            }
+            catch (Exception) { }
+            return neededBy[key] = by;
+        }
+
+        /// <summary>A version's first two numbers.</summary>
+        static int[] Two(string version)
+        {
+            string[] p = (version ?? "").TrimStart('v', 'V').Split('.', '-');
+            int.TryParse(p[0], out int a); int b = 0; if (p.Length > 1) int.TryParse(p[1], out b);
+            return new[] { a, b };
+        }
+
+        /// <summary>
+        /// The player pressed the button: fetch, read through, unpack, and put in (or, on Windows, ready to be put in when the
+        /// game closes). With pre, the newer prerelease (CanUpdatePre) in place of the newest release; with goBack, the newest release in
+        /// place of the prerelease installed (CanGoBack).
+        /// </summary>
+        public static void Begin(MonoBehaviour host, Listed one, bool pre = false, bool goBack = false)
+        {
+            if (Busy || host == null || !(goBack ? CanGoBack(one, out string _) : pre ? CanUpdatePre(one, out string _) : CanUpdate(one, out string _))) return;
+            host.StartCoroutine(Run(one, pre && !goBack));
         }
 
         /// <summary>Of the mods listed, those that could be brought up to their newest releases from here (CanUpdate).</summary>
@@ -158,10 +214,9 @@ namespace Keystone
             bool windows = Application.platform == RuntimePlatform.WindowsPlayer;
             var s = new StringBuilder();
             if (put.Count > 0)
-                s.Append(put.Count == 1 ? "1 mod" : put.Count + " mods").Append(windows ? " ready: put in when you close the game" : " put in").Append(", used from the next start (")
-                 .Append(string.Join(", ", put.ToArray())).Append("; the old versions are kept in Keystone/Replaced).");
-            if (failed.Count > 0) s.Append(s.Length > 0 ? " " : "").Append("Not brought up to date: ").Append(string.Join("; ", failed.ToArray())).Append(".");
-            allSaid = s.Length > 0 ? s.ToString() : "Nothing was left to bring up to date.";
+                s.Append(put.Count == 1 ? "1 update" : put.Count + " updates").Append(windows ? (put.Count == 1 ? " installs" : " install") + " when you close the game." : " installed. Restart the game to use " + (put.Count == 1 ? "it." : "them."));
+            if (failed.Count > 0) s.Append(s.Length > 0 ? "\n" : "").Append("Failed: ").Append(string.Join("; ", failed.ToArray()));
+            allSaid = s.Length > 0 ? s.ToString() : "Everything is up to date.";
             Kit.Log("Keystone", "update all: " + allSaid);
             allBusy = false;
         }
@@ -171,7 +226,7 @@ namespace Keystone
             busy = true;
             string id = one.Id, version = pre ? one.Pre : one.Latest, address = pre ? one.PreZip : one.LatestZip;
             long bytes = pre ? one.PreZipBytes : one.LatestZipBytes;
-            said[id] = "fetching " + Path.GetFileName(new Uri(address).AbsolutePath) + (bytes > 0 ? " (" + Size(bytes) + ")" : "") + (pre ? ", a pre-release" : "") + "...";
+            said[id] = "Downloading" + (bytes > 0 ? " " + Size(bytes) : "") + "...";
             byte[] zip = null;
             using (UnityWebRequest ask = UnityWebRequest.Get(address))
             {
@@ -179,10 +234,10 @@ namespace Keystone
                 ask.redirectLimit = 6;
                 if (!address.StartsWith("file:", StringComparison.OrdinalIgnoreCase)) ask.SetRequestHeader("User-Agent", "Keystone-KSP-mod/" + Kit.Version);
                 yield return ask.SendWebRequest();
-                if (Web.Failed(ask) || ask.downloadHandler == null) { said[id] = "could not fetch it: " + (ask.error ?? "no answer"); busy = false; yield break; }
+                if (Web.Failed(ask) || ask.downloadHandler == null) { said[id] = "Download failed: " + (ask.error ?? "no answer"); busy = false; yield break; }
                 zip = ask.downloadHandler.data;
             }
-            if (zip == null || zip.Length == 0 || zip.Length > Biggest) { said[id] = "what came was not a mod's download (" + (zip == null ? 0 : zip.Length) + " bytes)"; busy = false; yield break; }
+            if (zip == null || zip.Length == 0 || zip.Length > Biggest) { said[id] = "Download failed: not a mod's zip"; busy = false; yield break; }
             try
             {
                 said[id] = Put(one, version, zip);
@@ -190,7 +245,7 @@ namespace Keystone
             }
             catch (Exception ex)
             {
-                said[id] = "not put in: " + ex.Message;
+                said[id] = "Not installed: " + ex.Message;
                 Kit.Log("Keystone", "the update of " + one.Name + " failed: " + ex);
             }
             busy = false;
@@ -207,18 +262,18 @@ namespace Keystone
             foreach (Zip.Entry e in files)
             {
                 string name = e.Name.Replace('\\', '/');
-                if (name.Length == 0 || name.StartsWith("/") || name.Contains(":") || Array.IndexOf(name.Split('/'), "..") >= 0) throw new Exception("a file in it is named " + name);
+                if (name.Length == 0 || name.StartsWith("/") || name.Contains(":") || Array.IndexOf(name.Split('/'), "..") >= 0) throw new Exception("the zip has a bad file name (" + name + ")");
                 string top = name.Split('/')[0];
                 if (name.IndexOf('/') < 0) continue;                                   // (a note beside the folders)
                 // (a GameData folder anywhere in it: packed as a whole game's folder, or a mod's folder with GameData inside it, as
                 // Keystone's mods were until 2026-10-10: put in as it is, the game would load the copies of libraries in it)
-                if (Array.Exists(name.Split('/'), part => string.Equals(part, "GameData", StringComparison.OrdinalIgnoreCase))) throw new Exception("it holds a GameData folder, not the mod's folders as Keystone's mods are packed now");
+                if (Array.Exists(name.Split('/'), part => string.Equals(part, "GameData", StringComparison.OrdinalIgnoreCase))) throw new Exception("the zip has a GameData folder in it");
                 string match = own.Find(f => string.Equals(f, top, StringComparison.OrdinalIgnoreCase));
-                if (match == null) throw new Exception("it holds a folder (" + top + ") that is not " + one.Name + "'s own");
+                if (match == null) throw new Exception("the zip has another mod's folder in it (" + top + ")");
                 folders.Add(match);
                 if (!e.Folder) kept++;
             }
-            if (kept == 0) throw new Exception("it holds none of " + one.Name + "'s files");
+            if (kept == 0) throw new Exception("the zip has none of the mod's files");
 
             // Unpacked outside GameData.
             string stage = Path.Combine(Updates, Safe(one.Id) + "-" + Safe(version));
@@ -229,7 +284,7 @@ namespace Keystone
                 string name = e.Name.Replace('\\', '/');
                 if (name.IndexOf('/') < 0 || e.Folder) continue;
                 string to = Path.GetFullPath(Path.Combine(stage, name.Replace('/', Path.DirectorySeparatorChar)));
-                if (!to.StartsWith(Path.GetFullPath(stage) + Path.DirectorySeparatorChar, StringComparison.Ordinal)) throw new Exception("a file would go outside its folder: " + name);
+                if (!to.StartsWith(Path.GetFullPath(stage) + Path.DirectorySeparatorChar, StringComparison.Ordinal)) throw new Exception("the zip has a bad file name (" + name + ")");
                 Directory.CreateDirectory(Path.GetDirectoryName(to));
                 File.WriteAllBytes(to, Zip.Bytes(zip, e));
             }
@@ -244,13 +299,13 @@ namespace Keystone
             {
                 lock (waiting) waiting.AddRange(swaps);
                 Kit.Log("Keystone", one.Name + " " + version + " unpacked in " + stage + ": to be put in when the game closes");
-                return "Version " + version + " is ready: it is put in when you close the game, and used from the next start. (The old one is kept in Keystone/Replaced.)";
+                return version + " installs when you close the game";
             }
             foreach (string[] s in swaps) Swap(s[0], s[1], s[2]);
             // (the staging folder, empty now that its folders have gone in: Keystone's own, and nothing in it)
             try { if (Directory.GetFileSystemEntries(stage).Length == 0) Directory.Delete(stage); } catch (Exception) { }
             Kit.Log("Keystone", one.Name + " brought up to " + version + "; the old folders kept in " + Replaced);
-            return "Version " + version + " is in: it is used from the next start. (The old one is kept in Keystone/Replaced.)";
+            return version + " installed. Restart the game to use it.";
         }
 
         /// <summary>The new folder put in place of the old, the old kept aside, and what the old kept in its PluginData that the new lacks carried over.</summary>
@@ -301,7 +356,11 @@ namespace Keystone
                     // Keystone/Updates, and the mod's page offers the update again at the next start.)
                     s.Append("for /l %%i in (1,1,10) do if exist \"").Append(place).Append("\" (move \"").Append(place).Append("\" \"").Append(aside).Append("\" >nul 2>&1 & if exist \"").Append(place).Append("\" timeout /t 1 /nobreak >nul)\r\n");
                     s.Append("if exist \"").Append(place).Append("\" goto kept").Append(k).Append("\r\n");
-                    s.Append("move \"").Append(fresh).Append("\" \"").Append(place).Append("\" >nul\r\n");
+                    // (The new folder is tried as long, and longer: a scanner reads through what has just been unpacked, and until it is
+                    // done Windows moves no folder in which a file is open, as the page of other people's mods met three times in its
+                    // first twelve, 2026-12-28. If it cannot go in at all the old folder goes back, and the update is offered again.)
+                    s.Append("for /l %%i in (1,1,40) do if not exist \"").Append(place).Append("\" (move \"").Append(fresh).Append("\" \"").Append(place).Append("\" >nul 2>&1 & if not exist \"").Append(place).Append("\" timeout /t 1 /nobreak >nul)\r\n");
+                    s.Append("if not exist \"").Append(place).Append("\" (move \"").Append(aside).Append("\" \"").Append(place).Append("\" >nul 2>&1 & goto kept").Append(k).Append(")\r\n");
                     s.Append("if exist \"").Append(Path.Combine(aside, "PluginData")).Append("\" robocopy \"").Append(Path.Combine(aside, "PluginData")).Append("\" \"").Append(Path.Combine(place, "PluginData")).Append("\" /E /XC /XN /XO >nul\r\n");
                     // (the staging folder, empty once its last folder has gone in, as the Mac's way leaves none)
                     s.Append("rd \"").Append(Path.GetDirectoryName(fresh)).Append("\" 2>nul\r\n");
@@ -403,16 +462,16 @@ namespace Keystone
             int end = -1;
             for (int i = z.Length - 22; i >= Math.Max(0, z.Length - 22 - 65535); i--)
                 if (z[i] == 0x50 && z[i + 1] == 0x4b && z[i + 2] == 0x05 && z[i + 3] == 0x06) { end = i; break; }
-            if (end < 0) throw new Exception("it is not a zip file");
+            if (end < 0) throw new Exception("not a zip file");
             int count = U16(z, end + 10);
             long at = U32(z, end + 16);
             var list = new List<Entry>();
             for (int n = 0; n < count; n++)
             {
-                if (at + 46 > z.Length || U32(z, (int)at) != 0x02014b50) throw new Exception("its list of files is broken");
+                if (at + 46 > z.Length || U32(z, (int)at) != 0x02014b50) throw new Exception("the zip is broken");
                 int p = (int)at;
                 int flags = U16(z, p + 8);
-                if ((flags & 1) != 0) throw new Exception("a file in it is locked with a password");
+                if ((flags & 1) != 0) throw new Exception("the zip has a password");
                 var e = new Entry { Method = U16(z, p + 10), Packed = U32(z, p + 20), Size = U32(z, p + 24), Local = U32(z, p + 42) };
                 int nameLen = U16(z, p + 28), extraLen = U16(z, p + 30), commentLen = U16(z, p + 32);
                 e.Name = Encoding.UTF8.GetString(z, p + 46, nameLen);

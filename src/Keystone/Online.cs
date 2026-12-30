@@ -98,7 +98,7 @@ namespace Keystone
             if (!Allowed || looking || host == null) return;
             if (now)
             {
-                if (Time.realtimeSinceStartup - lookedNowAt < 600f) { state = "looked less than ten minutes ago: try again later"; return; }
+                if (Time.realtimeSinceStartup - lookedNowAt < 600f) { state = "Checked just now. Try again in 10 minutes."; return; }
                 lookedNowAt = Time.realtimeSinceStartup;
             }
             host.StartCoroutine(Run(now));
@@ -115,7 +115,7 @@ namespace Keystone
             foreach (Listed one in due)
             {
                 if (!Allowed) break;                                        // (switched off half way: stop)
-                state = "looking: " + (done + 1) + " of " + due.Count + " (" + one.Name + ")";
+                state = "Checking " + (done + 1) + " of " + due.Count;
                 string latest = "", notes = "", page = "", from = "", zip = "", what = "";
                 string pre = "", preWhat = "", prePage = "", preZip = "";
                 long zipBytes = 0, preZipBytes = 0;
@@ -209,10 +209,10 @@ namespace Keystone
                 }
                 else failed++;
             }
-            state = due.Count == 0 ? "nothing to look for" : "looked at " + done + (done == 1 ? " mod" : " mods") + " on " + DateTime.Now.ToString("d MMM, HH:mm", CultureInfo.InvariantCulture)
-                    + ": " + (newer == 0 ? "no newer versions" : newer + (newer == 1 ? " newer version" : " newer versions"))
-                    + (tests > 0 ? "; " + tests + (tests == 1 ? " pre-release" : " pre-releases") + " to try" : "") + (failed > 0 ? "; " + failed + " could not be reached" : "")
-                    + (DateTime.UtcNow < githubResting ? " (GitHub asked to wait an hour)" : "");
+            state = due.Count == 0 ? "" : "Checked " + DateTime.Now.ToString("d MMM, HH:mm", CultureInfo.InvariantCulture)
+                    + (newer == 0 ? ": up to date" : newer == 1 ? ": 1 update" : ": " + newer + " updates")
+                    + (tests > 0 ? ", " + tests + (tests == 1 ? " pre-release" : " pre-releases") : "") + (failed > 0 ? ", " + failed + " failed" : "")
+                    + (DateTime.UtcNow < githubResting ? " (GitHub is busy, try again in an hour)" : "");
             Keep(list);
             looking = false;
         }

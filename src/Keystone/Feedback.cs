@@ -68,11 +68,10 @@ namespace Keystone
                 feedbackGitHub = Feedback.GitHubOf(Feedback.About);
             }
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button(new GUIContent("All mods", "Back to the list of every mod."), GUILayout.Width(80f))) Go(null);
+            if (GUILayout.Button("All mods", GUILayout.Width(80f))) Go(null);
             GUILayout.Space(6f);
             GUILayout.Label("<b>Feedback</b>", Title, GUILayout.ExpandWidth(true));
             GUILayout.EndHorizontal();
-            GUILayout.Label("Write to the author of these mods: a bug, an idea, what you liked or a question. Send puts it in the author's inbox, where every message is read.", Small);
             GUILayout.Space(4f);
 
             if (e.type == EventType.Layout) pageScrolls = pageHigh > room + 1f;
@@ -83,11 +82,11 @@ namespace Keystone
             if (Feedback.Back != null)
             {
                 GUILayout.BeginHorizontal();
-                GUILayout.Label("<b>Goes on from</b>  <size=11><color=#9a9a9a>your message of " + Letters.Day(Feedback.Back.Sent) + ": " + Safe(Letters.Short(Feedback.Back.Words, 90).Replace('\n', ' ')) + "</color></size>", Rich);
-                if (GUILayout.Button(new GUIContent("A new one instead", "Write a message of its own, not one that goes on from that."), GUILayout.Width(Wide("A new one instead")))) backOffWanted = true;
+                GUILayout.Label("<b>Reply to</b>  <size=11><color=#9a9a9a>" + Safe(Letters.Short(Feedback.Back.Words, 90).Replace('\n', ' ')) + "</color></size>", Rich);
+                if (GUILayout.Button("New message", GUILayout.Width(Wide("New message")))) backOffWanted = true;
                 GUILayout.EndHorizontal();
             }
-            GUILayout.Label("<b>About</b>  <size=11><color=#9a9a9a>(Keystone: the window itself, or all of the mods)</color></size>", Rich);
+            GUILayout.Label("<b>Mod</b>", Rich);
             int at = Mathf.Max(0, Array.IndexOf(feedbackNames, Feedback.About));
             int columns = Width >= 640f ? 4 : Width >= 500f ? 3 : 2;
             int chose = GUILayout.SelectionGrid(at, feedbackNames, columns);
@@ -97,28 +96,25 @@ namespace Keystone
             int kind = GUILayout.Toolbar(Feedback.Kind, Feedback.KindNames);
             if (kind != Feedback.Kind) kindWanted = kind;
             GUILayout.Space(2f);
-            GUILayout.Label(Feedback.Kind == 0 ? "What happened, and what you expected to happen" : Feedback.Kind == 1 ? "Your idea" : Feedback.Kind == 3 ? "Your question" : "Your message", Rich);
+            GUILayout.Label(Feedback.Kind == 0 ? "What happened?" : Feedback.Kind == 1 ? "Your idea" : Feedback.Kind == 3 ? "Your question" : "Your message", Rich);
             GUI.SetNextControlName(TypedName + "feedback-message");
             Feedback.Message = GUILayout.TextArea(Feedback.Message ?? "", Feedback.MessageMost, TypedArea, GUILayout.MinHeight(Tall(Feedback.Message, 84f)), GUILayout.ExpandWidth(true));
             if (Feedback.Kind == 0)
             {
-                GUILayout.Label("How to make it happen, if you know: what you did, step by step <size=11><color=#9a9a9a>(may be left empty)</color></size>", Rich);
+                GUILayout.Label("How to make it happen <size=11><color=#9a9a9a>(optional)</color></size>", Rich);
                 GUI.SetNextControlName(TypedName + "feedback-steps");
                 Feedback.Steps = GUILayout.TextArea(Feedback.Steps ?? "", Feedback.StepsMost, TypedArea, GUILayout.MinHeight(Tall(Feedback.Steps, 56f)), GUILayout.ExpandWidth(true));
             }
-            GUILayout.Label(Letters.On
-                ? "An answer is shown here in the game, the next time you start it. If you would like to be reached elsewhere too: your name on the KSP forum or Discord, or an e-mail address. <size=11><color=#9a9a9a>Leave it empty to stay unknown.</color></size>"
-                : "Where the author can answer you, if you would like an answer: your name on the KSP forum or Discord, or an e-mail address. <size=11><color=#9a9a9a>Leave it empty to stay unknown.</color></size>", Rich);
+            GUILayout.Label("Discord, forum name or email <size=11><color=#9a9a9a>(optional)</color></size>", Rich);
             GUI.SetNextControlName(TypedName + "feedback-contact");
             Feedback.Contact = GUILayout.TextField(Feedback.Contact ?? "", Feedback.ContactMost, GUILayout.ExpandWidth(true));
             GUILayout.Space(4f);
 
             GUILayout.BeginHorizontal();
-            bool with = GUILayout.Toggle(Feedback.WithSetup, new GUIContent("Send my setup with it",
-                "The game's version, the computer's system, graphics card, processor and memory, the screen's size and language, and the mods installed with their versions: what the author needs to find most bugs. Nothing that says who you are."));
+            bool with = GUILayout.Toggle(Feedback.WithSetup, new GUIContent("Include my setup", "PC specs and mod list"));
             if (with != Feedback.WithSetup) setupWanted = with ? 1 : 0;
             GUILayout.FlexibleSpace();
-            bool look = GUILayout.Toggle(feedbackPreview, new GUIContent("What is sent", "Everything that goes with your words, as it will be sent."), GUI.skin.button, GUILayout.Width(Wide("What is sent")));
+            bool look = GUILayout.Toggle(feedbackPreview, "What is sent", GUI.skin.button, GUILayout.Width(Wide("What is sent")));
             if (look != feedbackPreview) previewWanted = look ? 1 : 0;
             GUILayout.EndHorizontal();
             if (feedbackPreview) GUILayout.Label(Feedback.Preview(), Faint);
@@ -127,19 +123,17 @@ namespace Keystone
             GUILayout.BeginHorizontal();
             bool could = GUI.enabled;
             GUI.enabled = could && Feedback.CanSend;
-            if (GUILayout.Button(new GUIContent(Feedback.Sending ? "Sending" : "Send", "Send it to the author's inbox now."), GUILayout.Width(90f))) Feedback.Send(this, false);
+            if (GUILayout.Button(Feedback.Sending ? "Sending" : "Send", GUILayout.Width(90f))) Feedback.Send(this, false);
             GUI.enabled = could;
-            if (feedbackGitHub.Length > 0 && GUILayout.Button(new GUIContent("As a GitHub issue",
-                    "Open GitHub's page for a new issue on " + feedbackGitHub + " in your browser, written out (GitHub asks you to sign in). An issue is public, and others can add to it."),
-                    GUILayout.Width(Wide("As a GitHub issue"))))
+            if (feedbackGitHub.Length > 0 && GUILayout.Button(new GUIContent("GitHub issue", "Public. Needs a GitHub account."), GUILayout.Width(Wide("GitHub issue"))))
                 Feedback.AsIssue(feedbackGitHub);
-            if (GUILayout.Button(new GUIContent("Copy", "Put the whole message, with what goes with it, on the clipboard: to paste on the forum, Discord or anywhere."), GUILayout.Width(Wide("Copy"))))
+            if (GUILayout.Button("Copy", GUILayout.Width(Wide("Copy"))))
                 Feedback.Copy();
             GUILayout.FlexibleSpace();
             GUILayout.EndHorizontal();
             GUILayout.Label(Feedback.State.Length > 0 ? Feedback.State : " ", Small);
             GUILayout.Space(4f);
-            GUILayout.Label("<color=#9a9a9a>Sent only when you press Send: over HTTPS to the author's inbox at batch-ly.com, with the mod and its version, where in the game you are and, if it is ticked, your setup. Nothing else: no account, and your internet address is not kept. From there it also goes into a private list on GitHub that only the author can read." + (Letters.On ? " A random number made for this one message goes with it: with it Keystone asks for an answer when the game starts, and nobody else can." : "") + " A message is not sent twice in half a minute.</color>", Small);
+            GUILayout.Label("<color=#9a9a9a>Goes to the author through batch-ly.com and into a private GitHub list. Your IP isn't saved.</color>", Small);
 
             GUILayout.EndVertical();
             if (e.type == EventType.Repaint) pageHigh = GUILayoutUtility.GetLastRect().height;
@@ -379,9 +373,10 @@ namespace Keystone
             MakeSetup(false);
             var b = new StringBuilder(512);
             b.Append(Heading());
-            if ((Contact ?? "").Trim().Length > 0) b.Append("\nWhere to answer: ").Append(Contact.Trim());
+            if ((Contact ?? "").Trim().Length > 0) b.Append("\nContact: ").Append(Contact.Trim());
             if (WithSetup) foreach (string line in setupLines) b.Append('\n').Append(line);
             else b.Append("\n(no setup)");
+            if (Letters.On) b.Append("\nA random code for this message, so the reply can find you");
             return b.ToString();
         }
 
@@ -392,7 +387,7 @@ namespace Keystone
             var b = new StringBuilder(2048);
             b.Append(Heading()).Append("\n\n").Append((Message ?? "").Trim()).Append('\n');
             if (Kind == 0 && (Steps ?? "").Trim().Length > 0) b.Append("\nHow to make it happen:\n").Append(Steps.Trim()).Append('\n');
-            if (!issue && (Contact ?? "").Trim().Length > 0) b.Append("\nWhere to answer: ").Append(Contact.Trim()).Append('\n');
+            if (!issue && (Contact ?? "").Trim().Length > 0) b.Append("\nContact: ").Append(Contact.Trim()).Append('\n');
             if (WithSetup)
             {
                 b.Append("\nSetup:\n");
@@ -404,7 +399,7 @@ namespace Keystone
         internal static void Copy()
         {
             GUIUtility.systemCopyBuffer = Text(false);
-            State = "Copied: the whole message, with what goes with it, to paste on the forum, Discord or anywhere.";
+            State = "Copied";
         }
 
         /// <summary>
@@ -429,13 +424,13 @@ namespace Keystone
                 {
                     keep = (int)(keep * 0.8f);
                     if (keep > 0 && char.IsHighSurrogate(text[keep - 1])) keep--;
-                    url = head + Uri.EscapeDataString(text.Substring(0, keep) + "\n\n(cut short: the whole of it is on the clipboard, to paste here)");
+                    url = head + Uri.EscapeDataString(text.Substring(0, keep) + "\n\n(cut off, paste the rest here)");
                 }
-                if (url.Length > 2000) url = head + Uri.EscapeDataString("(the message is on the clipboard: paste it here)");
+                if (url.Length > 2000) url = head + Uri.EscapeDataString("(paste the message here)");
                 Application.OpenURL(url);
-                State = "GitHub's page for a new issue on " + Host.Safe(gitHub) + " is open in your browser. The whole message is on the clipboard too, should it have been cut short there.";
+                State = "Opened GitHub in your browser. The text is copied too.";
             }
-            catch (Exception ex) { State = "<color=#e0a040>GitHub's page could not be opened: " + Host.Safe(ex.Message) + "</color>"; }
+            catch (Exception ex) { State = "<color=#e0a040>Couldn't open GitHub: " + Host.Safe(ex.Message) + "</color>"; }
         }
 
         // ------------------------------------------------------------ sending
@@ -488,7 +483,7 @@ namespace Keystone
             {
                 ask?.Dispose();
                 Sending = false;
-                State = "<color=#e0a040>Not sent: " + Host.Safe(failed) + ". What you wrote is kept here.</color>";
+                State = "<color=#e0a040>Not sent: " + Host.Safe(failed) + "</color>";
                 yield break;
             }
             try
@@ -523,7 +518,7 @@ namespace Keystone
             }
             if (Web.Unreached(ask))
             {
-                State = "<color=#e0a040>Not sent: the inbox could not be reached (" + Host.Safe(ask.error) + "). What you wrote is kept here: send it again later, or Copy it.</color>";
+                State = "<color=#e0a040>Not sent: no connection (" + Host.Safe(ask.error) + "). Try again later.</color>";
                 Kit.Log("Keystone", "feedback not sent: " + ask.error);
                 return;
             }
@@ -535,11 +530,11 @@ namespace Keystone
                 Steps = "";
                 Back = null;
                 taken();
-                State = "<color=#9fd89f>Sent. Thank you: the author reads every message." + (Letters.On ? " If there is an answer, it is shown the next time you start the game." : "") + "</color>";
+                State = "<color=#9fd89f>Sent, thanks!" + (Letters.On ? " Replies show up in the game." : "") + "</color>";
                 Kit.Log("Keystone", "feedback sent");
                 return;
             }
-            State = "<color=#e0a040>Not sent: " + Host.Safe(error.Length > 0 ? error : "the inbox answered " + ask.responseCode + ".") + " What you wrote is kept here.</color>";
+            State = "<color=#e0a040>Not sent: " + Host.Safe(error.Length > 0 ? error : "error " + ask.responseCode) + "</color>";
             Kit.Log("Keystone", "feedback not sent: " + ask.responseCode + " " + error);
         }
 

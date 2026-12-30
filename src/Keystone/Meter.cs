@@ -59,7 +59,7 @@ namespace Keystone
 
         public static IMeter Best => Other != null && Other.Works ? Other : null;
 
-        public static string WhyNot => Best != null ? null : Other == null ? "Measuring what each mod costs needs the Harmony mod (HarmonyKSP), which is not installed." : Other.Why;
+        public static string WhyNot => Best != null ? null : Other == null ? "Needs the Harmony mod" : Other.Why;
 
         /// <summary>What a mod loaded through the game from its folders: how many of each kind of thing, and roughly how much memory they take.</summary>
         public sealed class Load
