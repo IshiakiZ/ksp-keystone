@@ -20,6 +20,26 @@ New in the 0.16 pre-releases:
 * Update buttons for pre-releases, and a button to go back to the version before
 * **More mods:** other people's mods that go well with yours
 
+| Changing the weather |
+| --- |
+| <picture><source type="image/avif" srcset="src/Keystone/img/keystone-weather.avif"><img alt="Changing the weather" src="src/Keystone/img/keystone-weather.webp"></picture> |
+
+| Updating everything | Going back to the version before |
+| --- | --- |
+| <picture><source type="image/avif" srcset="src/Keystone/img/keystone-update.avif"><img alt="Updating everything" src="src/Keystone/img/keystone-update.webp"></picture> | ![Going back to the version before](src/Keystone/img/keystone-go-back.png) |
+
+| A mod's settings | More mods |
+| --- | --- |
+| ![A mod's settings](src/Keystone/img/keystone-settings.png) | ![More mods](src/Keystone/img/keystone-more-mods.png) |
+
+| Performance | Feedback |
+| --- | --- |
+| ![Performance](src/Keystone/img/keystone-performance.png) | ![Feedback](src/Keystone/img/keystone-feedback.png) |
+
+| All your mods | Presets and sharing |
+| --- | --- |
+| ![All your mods](src/Keystone/img/keystone-mods.png) | ![Presets and sharing](src/Keystone/img/keystone-presets.png) |
+
 ## You need
 
 KSP 1.12.x. No other mods.
