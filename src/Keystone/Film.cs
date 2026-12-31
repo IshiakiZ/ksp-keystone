@@ -110,7 +110,7 @@ namespace Keystone
         public static IFilm Best => Other != null && Other.Works ? Other : null;
 
         /// <summary>Why there is none, in words for the player (nothing if there is one).</summary>
-        public static string WhyNot => Best != null ? null : Other == null ? "Nothing installed can do it: the TUFX mod can." : Other.Why;
+        public static string WhyNot => Best != null ? null : Other == null ? "This needs the TUFX mod." : Other.Why;
 
         sealed class Wish { public Grade Grade; public int Frame; }
         static readonly Dictionary<string, Wish> wishes = new Dictionary<string, Wish>();

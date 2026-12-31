@@ -65,7 +65,7 @@ namespace Keystone
         static GUIStyle rich, number, small, plain, row, title, faint, link;
         static Texture2D white;
 
-        /// <summary>The window's own ways of writing: for a page that draws something itself. (Only inside a page's drawing.)</summary>
+        /// <summary>The window's own ways of writing: for a page that draws something itself (only inside a page's drawing).</summary>
         public static GUIStyle Rich => rich ?? (rich = new GUIStyle(GUI.skin.label) { richText = true, wordWrap = true });
         public static GUIStyle Number => number ?? (number = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleRight, wordWrap = false });
         public static GUIStyle Small => small ?? (small = new GUIStyle(GUI.skin.label) { richText = true, wordWrap = true, fontSize = 11 });
@@ -343,10 +343,26 @@ namespace Keystone
         }
 
         /// <summary>Go to a mod's page (nothing: the list), at the start of the next drawing.</summary>
-        void Go(Listed one)
+        void Go(Listed one, bool instead = false)
         {
             wanted = one;
-            going = true;
+            going = true; returning = false; stepping = instead;
+        }
+
+        // (Since 0.16.2: a player, "There isn't just a back button. You have to go to all mods and then back to the mod you were managing.")
+        // The pages gone through on the way to this one, the newest last, and how far down each was scrolled; instead: a step along the row of mods, which takes this page's place.
+        readonly List<KeyValuePair<Listed, Vector2>> before = new List<KeyValuePair<Listed, Vector2>>();
+        bool returning, stepping, deep;
+
+        /// <summary>Back to the page this one was opened from, as far down as it was, at the start of the next drawing.</summary>
+        void GoBack() { going = true; returning = true; }
+
+        /// <summary>The head of every page but the list: back to where the player came from and, where that isn't the list itself, the list.</summary>
+        void Backs()
+        {
+            if (GUILayout.Button("Back", GUILayout.Width(Wide("Back")))) GoBack();
+            if (deep && GUILayout.Button("All mods", GUILayout.Width(80f))) Go(null);
+            GUILayout.Space(6f);
         }
 
         void Draw(int id)
@@ -364,8 +380,18 @@ namespace Keystone
                 // (what a click asked for is done here, before anything is laid out: the page is then the same from the laying out to the drawing)
                 if (going)
                 {
-                    shown = wanted; going = false;
-                    pageScroll = Vector2.zero; pageHigh = room + 2f;     // (taken for a long one until it has been measured)
+                    Vector2 down = Vector2.zero;
+                    if (returning)
+                    {
+                        int last = before.Count - 1;
+                        wanted = last < 0 ? null : before[last].Key;
+                        if (last >= 0) { down = before[last].Value; before.RemoveAt(last); }
+                    }
+                    else if (wanted != null && wanted != shown && !stepping) { before.Add(new KeyValuePair<Listed, Vector2>(shown, pageScroll)); if (before.Count > 40) before.RemoveAt(0); }
+                    if (wanted == null) before.Clear();
+                    shown = wanted; going = returning = stepping = false;
+                    deep = before.Count > 0 && before[before.Count - 1].Key != null;
+                    pageScroll = down; pageHigh = room + 2f;     // (taken for a long one until it has been measured)
                     Hotkey.Choosing = null;
                     if (GUI.GetNameOfFocusedControl() != SearchName) GUIUtility.keyboardControl = 0;
                 }
@@ -669,7 +695,7 @@ namespace Keystone
             }
         }
 
-        /// <summary>A tag's heading: whether it is open, its name, and how many mods are under it. True: clicked.</summary>
+        /// <summary>A tag's heading: whether it is open, its name, and how many mods are under it (true: clicked).</summary>
         static bool TagHeading(string name, int under, bool open)
         {
             return GUILayout.Button(new GUIContent(" <b>" + Safe(name) + "</b>  <color=#9a9a9a>" + under + "</color>", FoldMark(open)), Fold, GUILayout.ExpandWidth(true));
@@ -918,7 +944,7 @@ namespace Keystone
             // (since 0.12.0: a bug, an idea or a word of thanks, to the author's inbox)
             if (GUILayout.Button("Send feedback", GUILayout.Width(Wide("Send feedback")))) FeedbackOn(null);
             // (since 0.14.0: in versions that have them)
-            if (Reports.Offered && GUILayout.Button(new GUIContent("Reports", "Anonymous error and speed reports. Off by default."), GUILayout.Width(Wide("Reports")))) Go(ReportsPage);
+            if (Reports.Offered && GUILayout.Button(new GUIContent("Reports", "Anonymous error and speed reports, off by default"), GUILayout.Width(Wide("Reports")))) Go(ReportsPage);
             IMeter meter = Meter.Best;
             if (meter != null && meter.Running)
             {
@@ -957,8 +983,7 @@ namespace Keystone
         void Costs()
         {
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("All mods", GUILayout.Width(80f))) Go(null);
-            GUILayout.Space(6f);
+            Backs();
             GUILayout.Label("<b>Performance</b>", Title, GUILayout.ExpandWidth(true));
             GUILayout.EndHorizontal();
             GUILayout.Space(4f);
@@ -972,7 +997,7 @@ namespace Keystone
             else
             {
                 bool running = meter.Running;
-                bool wants = GUILayout.Toggle(measure > 0 || (running && measure == 0), new GUIContent("Measure mods", "CPU time only. Freezes the game for a moment."));
+                bool wants = GUILayout.Toggle(measure > 0 || (running && measure == 0), new GUIContent("Measure mods", "CPU time only, and it freezes the game for a moment"));
                 if (wants && !running && measure == 0) measure = 1;
                 if (!wants && running && measure == 0) measure = -1;
                 if (running && meter.Frame > 0.01)
@@ -1023,8 +1048,7 @@ namespace Keystone
         void Keys()
         {
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("All mods", GUILayout.Width(80f))) Go(null);
-            GUILayout.Space(6f);
+            Backs();
             GUILayout.Label("<b>Keys</b>", Title, GUILayout.ExpandWidth(true));
             GUILayout.EndHorizontal();
             // (since 0.11.0: what is said of them all at the head, not the foot, and the keys under each mod's name, 2026-11-06)
@@ -1103,16 +1127,15 @@ namespace Keystone
             List<Listed> order = Showing();
             int at = order.IndexOf(one);
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("All mods", GUILayout.Width(80f))) Go(null);
-            GUILayout.Space(6f);
+            Backs();
             // (a long name goes onto a second line rather than pushing the buttons out of the window)
             GUILayout.Label("<b>" + Safe(one.Name) + "</b>  <size=11><color=#a0a0a0>" + Safe(one.Version) + "</color></size>", Title, GUILayout.ExpandWidth(true));
             // (since 0.12.0: for Keystone's own mods, which have one author, a message to that author about this one)
             if (mod != null && GUILayout.Button("Feedback", GUILayout.Width(Wide("Feedback")))) FeedbackOn(mod);
             if (order.Count > 1)
             {
-                if (GUILayout.Button("<", GUILayout.Width(26f))) Go(order[at <= 0 ? order.Count - 1 : at - 1]);
-                if (GUILayout.Button(">", GUILayout.Width(26f))) Go(order[at < 0 || at >= order.Count - 1 ? 0 : at + 1]);
+                if (GUILayout.Button("<", GUILayout.Width(26f))) Go(order[at <= 0 ? order.Count - 1 : at - 1], true);
+                if (GUILayout.Button(">", GUILayout.Width(26f))) Go(order[at < 0 || at >= order.Count - 1 ? 0 : at + 1], true);
             }
             GUILayout.EndHorizontal();
             string about = mod != null && !one.Base ? mod.About : one.About;
@@ -1245,7 +1268,7 @@ namespace Keystone
                     // (since 0.13.0: the pre-release itself, put in by Keystone or by hand)
                     : one.Pre.Length > 0 && Listing.Newer(Online.Core(one.Pre), one.Version) == 0 ? "<color=#e0b050>Pre-release</color>"
                     : one.LatestPre && Listing.Newer(one.Latest, one.Version) == 0 ? "Up to date  <color=#e0b050>pre-release</color>"
-                    : "Up to date";
+                    : Online.Awaits(one) ? "Checking" : "Up to date";
                 GUILayout.BeginHorizontal();
                 GUILayout.Label(newest, Small);
                 if (one.LatestPage.StartsWith("https://", StringComparison.OrdinalIgnoreCase) && GUILayout.Button(new GUIContent("Details", "Opens GitHub"), Link, GUILayout.Width(70f)))
@@ -1315,7 +1338,7 @@ namespace Keystone
                 }
             }
             else if (one.Remote.Length > 0 || one.GitHub.Length > 0)
-                GUILayout.Label("<color=#9a9a9a>" + (Online.Allowed ? "Not checked for updates yet" : "Update checks are off") + "</color>", Small);
+                GUILayout.Label("<color=#9a9a9a>" + (Online.Awaits(one) ? "Checking" : Online.Allowed ? "Not checked for updates yet" : "Update checks are off") + "</color>", Small);
         }
 
 #if DEV
@@ -1425,7 +1448,7 @@ namespace Keystone
         }
 
         /// <summary>For the development build: scroll what is shown (the list, or a page) as its bar would: to its foot ("end"), so many
-        /// units down (a number), or back to its top (anything else). For films of the window.</summary>
+        /// units down (a number), or back to its top (anything else, for films of the window).</summary>
         public static string Scroll(string where)
         {
             if (Instance == null) return "not running";
@@ -1435,7 +1458,7 @@ namespace Keystone
             return (Instance.shown == null ? "the list " : "the page ") + (where == "end" ? "at its foot" : "at " + down);
         }
 
-        /// <summary>For the development build: flick a mod's switch, as the switch beside it in the list does. Says what it is now.</summary>
+        /// <summary>For the development build: flick a mod's switch, as the switch beside it in the list does (says what it is now).</summary>
         public static string Flip(string name)
         {
             Mod mod = Kit.Find(name);
@@ -1446,7 +1469,7 @@ namespace Keystone
         }
 
         /// <summary>For the development build: the list's filter (all, settings, newer) and search, whether it is by tag ("tag" or
-        /// "plain"), and a heading to shut or open ("filter|search|tag|graphics"). Says how each stands.</summary>
+        /// "plain"), and a heading to shut or open ("filter|search|tag|graphics", says how each stands).</summary>
         public static string Filter(string what)
         {
             if (Instance == null) return "not running";
@@ -1460,7 +1483,7 @@ namespace Keystone
         }
 
         /// <summary>For the development build: leave mods out of the list by name ("a|b|c"; nothing: every one listed again), for a picture
-        /// of the window that is to show only some of what is installed. Says who is listed.</summary>
+        /// of the window that is to show only some of what is installed (says who is listed).</summary>
         public static string Unlist(string names)
         {
             Listing.Unlisted.Clear();
@@ -1727,7 +1750,7 @@ namespace Keystone
 
         static string typedHex, typedFor;
 
-        /// <summary>Whether the pointer is held down on a place in the window that it was pressed on, and where it is now. (For things that are dragged on.)</summary>
+        /// <summary>Whether the pointer is held down on a place in the window that it was pressed on, and where it is now (for things that are dragged on).</summary>
         static bool Held(Rect where, int hint, out Vector2 at)
         {
             int id = GUIUtility.GetControlID(hint, FocusType.Passive, where);

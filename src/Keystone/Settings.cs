@@ -27,7 +27,7 @@ namespace Keystone
         internal abstract void Read(string text);
         internal abstract string Write();
 
-        /// <summary>Set from text as the player would set it: kept, and told to whoever listens. Whether it changed.</summary>
+        /// <summary>Set from text as the player would set it: kept, and told to whoever listens (whether it changed).</summary>
         internal bool Apply(string text)
         {
             string was = Write();
@@ -497,7 +497,7 @@ namespace Keystone
         /// <summary>
         /// (Since 0.9.0.) One of the game's own keys that is this one, as the player has them in its settings (its bindings: the
         /// map, the staging, the camera...), in words; nothing if none is. With the game's modifier key held it is taken to be
-        /// clear of them (the game's own keys are bound without it). Looked up afresh every few seconds.
+        /// clear of them (the game's own keys are bound without it, looked up afresh every few seconds).
         /// </summary>
         internal string GameClash() => GameClash(code, modifier);
 

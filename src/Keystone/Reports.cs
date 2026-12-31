@@ -38,8 +38,7 @@ namespace Keystone
                 pageScrolls = pageHigh > room + 1f;
             }
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("All mods", GUILayout.Width(80f))) Go(null);
-            GUILayout.Space(6f);
+            Backs();
             GUILayout.Label("<b>Anonymous reports</b>", Title, GUILayout.ExpandWidth(true));
             GUILayout.EndHorizontal();
             if (pageScrolls) pageScroll = GUILayout.BeginScrollView(pageScroll, false, true, GUIStyle.none, GUI.skin.verticalScrollbar, GUILayout.Height(room));
@@ -48,7 +47,7 @@ namespace Keystone
             if (on != Reports.On) reportsWanted = on ? 1 : 0;
             GUILayout.Label("<b>Sends:</b> errors, crashes, frame rate, PC specs, mods and versions, changed settings, effects seen, and rough flight stats (planet, height, speed, part count).", Small);
             GUILayout.Label("<b>Never sends:</b> your name, craft, crew or save names, files, or anything you typed.", Small);
-            GUILayout.Label("<color=#9a9a9a>Goes to batch-ly.com under a random number, deleted after 3 months. Weekly totals go into a private GitHub list. The site sees your IP like any website, but it isn't saved with the report.</color>", Small);
+            GUILayout.Label("<color=#9a9a9a>Goes to batch-ly.com under a random number, deleted after 3 months, with weekly totals in a private GitHub list. The site sees your IP like any website, but it isn't saved with the report.</color>", Small);
             GUILayout.Space(4f);
             GUILayout.BeginHorizontal();
             bool look = GUILayout.Toggle(reportShown, "Show report", GUI.skin.button, GUILayout.Width(Wide("Show report")));
@@ -298,7 +297,7 @@ namespace Keystone
 
         /// <summary>
         /// The names that must not go out in the words of an error, wherever they stand in it: the craft's, every craft's, the
-        /// crew's, the save's, the computer's and its user's. (On the game's own thread.)
+        /// crew's, the save's, the computer's and its user's (on the game's own thread).
         /// </summary>
         static void Names(bool all)
         {
@@ -385,7 +384,7 @@ namespace Keystone
             return b.ToString();
         }
 
-        /// <summary>Something a mod did, counted (see Mod.Happened). On any thread.</summary>
+        /// <summary>Something a mod did, counted (see Mod.Happened, on any thread).</summary>
         internal static void Happened(Mod who, string what)
         {
             if (!on || who == null || string.IsNullOrEmpty(what)) return;
@@ -730,7 +729,7 @@ namespace Keystone
                 State = "<color=#9fd89f>Deleted</color>";
                 if (on) Draw(); else Number = "";
             }
-            else State = "<color=#e0a040>Not deleted (" + (code > 0 ? "error " + code.ToString(C) : Host.Safe(error)) + "). Try again later.</color>";
+            else State = "<color=#e0a040>Not deleted (" + (code > 0 ? "error " + code.ToString(C) : Host.Safe(error)) + "), so try again later.</color>";
         }
 
 #if DEV

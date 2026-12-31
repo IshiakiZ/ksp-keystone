@@ -20,7 +20,7 @@ namespace Keystone
         Dust,             // dust raised by the wind (Duna's storms)
     }
 
-    /// <summary>How a fog came about, which says where it lies, how deep it is and when it goes. (Since Keystone 0.8.)</summary>
+    /// <summary>How a fog came about, which says where it lies, how deep it is and when it goes (since Keystone 0.8).</summary>
     public enum FogKind
     {
         None,
@@ -59,7 +59,7 @@ namespace Keystone
         /// not know of them.)
         /// </summary>
         public float Freezing, Pellets;
-        /// <summary>Hail falling here now, 0 to 1 (how thickly), and the size of its stones across, millimetres. Apart from Rain: hail falls with rain or without. (Since Keystone 0.8.)</summary>
+        /// <summary>Hail falling here now, 0 to 1 (how thickly), and the size of its stones across, millimetres. Apart from Rain: hail falls with rain or without (since Keystone 0.8).</summary>
         public float Hail, HailSize;
         /// <summary>How stormy, 0 to 1: thunderstorms within about twenty kilometres, and how strong.</summary>
         public float Storm;
@@ -112,7 +112,7 @@ namespace Keystone
         public bool Thunder;
         /// <summary>How it moves: east, north, up, metres a second.</summary>
         public Vector3d Drift;
-        /// <summary>The way its rain falls and its anvil trails (a unit: east, north), where that is not the wind aloft's: one of a squall line's row leans back over the ground it has crossed. Nought for all others.</summary>
+        /// <summary>The way its rain falls and its anvil trails (a unit: east, north), where that is not the wind aloft's: one of a squall line's row leans back over the ground it has crossed (nought for all others).</summary>
         public Vector3d Leans;
     }
 
@@ -231,7 +231,7 @@ namespace Keystone
         /// place (world space) and what Shade says there (x the sun's share, y the sky's), it gives both back, put right where it has
         /// measured the sun near there within the last minute or so. For what stands where the craft has been: its trail, whose one
         /// end may lie in a storm and the other in the sun over it. Null where no such mod is at work; cheap enough to ask for a
-        /// dozen places a frame. Set by the weather mod.
+        /// dozen places a frame (set by the weather mod).
         /// </summary>
         public static Func<CelestialBody, Vector3d, Vector2, Vector2> Measured;
 
@@ -241,7 +241,7 @@ namespace Keystone
         /// body, a place (world space) and an array of RoundWays colours, it fills them, one for each of the ways RoundWay says: how bright
         /// the clouds that way are by as much as they hide (as light, a white thing facing the sun is 1), and, in alpha, how much of what
         /// lies behind them shows through. It gives back how sure it is of it, 0 (nothing measured near there: go by Shade) to 1. Null where no such
-        /// mod is at work. Cheap enough to ask for a few places a frame. Set by the weather mod.
+        /// mod is at work. Cheap enough to ask for a few places a frame (set by the weather mod).
         /// </summary>
         public static Func<CelestialBody, Vector3d, Color[], float> Round;
         /// <summary>How many ways round there are (see Round); each is as large a part of the whole as any other.</summary>
@@ -327,7 +327,7 @@ namespace Keystone
 
         /// <summary>
         /// Raised on the game's thread when a flash of lightning begins (by the weather mod, through Flash), so that what
-        /// draws clouds can light them from inside and what lights the scene can flash it. Handlers must be instance methods.
+        /// draws clouds can light them from inside and what lights the scene can flash it (handlers must be instance methods).
         /// </summary>
         public static event Action<WeatherFlash> Flashed;
 
@@ -347,7 +347,7 @@ namespace Keystone
         /// <summary>
         /// How many times brighter than their light the weather mod draws its clouds just now, so that a film that takes white down still
         /// shows them white (1: as their light is). CloudLight has it in it, being the clouds as they are drawn; Round has not. For
-        /// what is to stand beside them in the picture, as the haze under them does. (Since 0.16.0.)
+        /// what is to stand beside them in the picture, as the haze under them does (since 0.16.0).
         /// </summary>
         public static float CloudsShown = 1f;
 

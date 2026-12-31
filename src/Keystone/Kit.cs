@@ -32,7 +32,7 @@ namespace Keystone
     /// </summary>
     public static class Kit
     {
-        public const string Version = "0.16.1";
+        public const string Version = "0.16.2";
 
         static readonly List<Mod> mods = new List<Mod>();
 
@@ -53,7 +53,7 @@ namespace Keystone
                     own = new Mod("Keystone", Version, null);
                     window = own.Hotkey("window", "Open this window", KeyCode.K, true, "");
                     online = own.Toggle("online", "Check for updates", true,
-                        "Asks each mod's GitHub page about once a day");
+                        "Asks each mod's GitHub page every few hours, when you open this window");
                     advanced = own.Toggle("advanced", "Show advanced settings", false,
                         "");
                     own.Panel = AllMods;
@@ -403,11 +403,11 @@ namespace Keystone
         /// <summary>
         /// What one of this mod's settings is to be when the player asks for every mod to be set for speed (Keystone's page, "Every
         /// mod set for speed"): as the setting writes it to its file ("False", "0", "0.6"). Only the settings that cost the most
-        /// and lose the least. (Since Keystone 0.9.)
+        /// and lose the least (since Keystone 0.9).
         /// </summary>
         public void Faster(Setting setting, string value) { if (setting != null && !string.IsNullOrEmpty(value)) faster.Add(new KeyValuePair<Setting, string>(setting, value)); }
 
-        /// <summary>This mod's settings set for speed, as it said with Faster. How many were changed.</summary>
+        /// <summary>This mod's settings set for speed, as it said with Faster (how many were changed).</summary>
         internal int SetForSpeed()
         {
             int n = 0;
@@ -427,7 +427,7 @@ namespace Keystone
         /// A few words on how the mod is doing just now, for its line in the list of mods: what it is doing ("2 engines
         /// are leaving smoke"), or why it cannot ("needs Volumetric Explosions"). Asked about once a frame while the list
         /// is showing, so keep it cheap: hand back words kept up to date elsewhere. Nothing, or empty: the list says
-        /// whether the mod's settings are as installed. (Since Keystone 0.6.)
+        /// whether the mod's settings are as installed (since Keystone 0.6).
         /// </summary>
         public Func<string> Status;
 
@@ -437,7 +437,7 @@ namespace Keystone
         /// <summary>
         /// The setting the switch beside the mod in the list of mods is: the mod's own Toggle with the key "on", unless
         /// another is named here (or none: null). The switch is that setting itself, not a second one beside it, so
-        /// flicking it in the list is flicking it on the mod's page. (Since Keystone 0.6.)
+        /// flicking it in the list is flicking it on the mod's page (since Keystone 0.6).
         /// </summary>
         public Toggle Switch
         {
@@ -531,7 +531,7 @@ namespace Keystone
 
         /// <summary>
         /// A key, alone or with the game's modifier key held (Option on a Mac, Alt elsewhere), that the player can change
-        /// on the mod's page. Ask its Pressed (or Held) in Update. (Since Keystone 0.6.)
+        /// on the mod's page. Ask its Pressed (or Held) in Update (since Keystone 0.6).
         /// </summary>
         public Hotkey Hotkey(string key, string label, KeyCode value, bool modifier = true, string hint = null) => Add(new Hotkey(key, label, hint, value, modifier));
 
@@ -621,7 +621,7 @@ namespace Keystone
             return null;
         }
 
-        /// <summary>A method of the game's own, as something that can be called quickly and often. Nothing if it is not there.</summary>
+        /// <summary>A method of the game's own, as something that can be called quickly and often (nothing if it is not there).</summary>
         public static T Call<T>(Type type, string name, params Type[] takes) where T : class
         {
             MethodInfo method = Method(type, name, takes);

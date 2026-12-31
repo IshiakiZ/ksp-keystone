@@ -198,17 +198,21 @@ namespace Keystone
         /// its page would (Run: fetched, read through, unpacked outside GameData, put in or left waiting for the game to close).
         /// One that fails is left as it was and the rest go on.
         /// </summary>
-        public static void BeginAll(MonoBehaviour host, IList<Listed> all)
+        public static void BeginAll(MonoBehaviour host, IList<Listed> all, bool look = true)
         {
             if (Busy || host == null) return;
-            List<Listed> ones = Updatable(all);
-            if (ones.Count == 0) return;
-            host.StartCoroutine(RunAll(host, ones));
+            host.StartCoroutine(RunAll(host, all, look));
         }
 
-        static IEnumerator RunAll(MonoBehaviour host, List<Listed> ones)
+        static IEnumerator RunAll(MonoBehaviour host, IList<Listed> all, bool look)
         {
             allBusy = true;
+            // (since 0.16.2: looked online first, so that a release of the last few hours is in it)
+            if (look) { allSaid = "Checking..."; yield return host.StartCoroutine(Online.Fresh(host)); }
+            List<Listed> ones = Updatable(all);
+            // (Keystone first: the others may need the new one)
+            int first = ones.FindIndex(l => l.Base);
+            if (first > 0) { Listed own = ones[first]; ones.RemoveAt(first); ones.Insert(0, own); }
             var put = new List<string>();
             var failed = new List<string>();
             for (int n = 0; n < ones.Count; n++)
@@ -224,7 +228,7 @@ namespace Keystone
             bool windows = Application.platform == RuntimePlatform.WindowsPlayer;
             var s = new StringBuilder();
             if (put.Count > 0)
-                s.Append(put.Count == 1 ? "1 update" : put.Count + " updates").Append(windows ? (put.Count == 1 ? " installs" : " install") + " when you close the game." : " installed. Restart the game to use " + (put.Count == 1 ? "it." : "them."));
+                s.Append(put.Count == 1 ? "1 update" : put.Count + " updates").Append(windows ? (put.Count == 1 ? " installs" : " install") + " when you close the game." : " installed, restart the game to use " + (put.Count == 1 ? "it." : "them."));
             if (failed.Count > 0) s.Append(s.Length > 0 ? "\n" : "").Append("Failed: ").Append(string.Join("; ", failed.ToArray()));
             allSaid = s.Length > 0 ? s.ToString() : "Everything is up to date.";
             Kit.Log("Keystone", "update all: " + allSaid);
@@ -248,9 +252,22 @@ namespace Keystone
                 zip = ask.downloadHandler.data;
             }
             if (zip == null || zip.Length == 0 || zip.Length > Biggest) { said[id] = "Download failed: not a mod's zip"; busy = false; yield break; }
+            // (Since 0.16.2: and a newer Keystone first, where this version of the mod asks for one. Without it the game leaves the mod out and says so only in its log: a player had
+            // Natural Weather 0.9.0 beside Keystone 0.15 and found it among other people's mods, without its settings, 2026-12-30.)
+            string along = "";
+            int[] asks = one.Base ? null : AsksIn(zip);
+            Listed own = null;
+            foreach (Listed l in Listing.All) if (l.Base) own = l;
+            if (AsksMore(asks, own != null && done.Contains(own.Id) ? own.Latest : Kit.Version))
+            {
+                if (own != null && AsksMore(asks, own.Latest)) yield return Host.Instance.StartCoroutine(Online.Fresh(Host.Instance));
+                if (own != null && !AsksMore(asks, own.Latest) && CanUpdate(own, out string _)) { said[id] = "Getting Keystone " + own.Latest + "..."; yield return Host.Instance.StartCoroutine(Run(own)); busy = true; }
+                if (own == null || !done.Contains(own.Id) || AsksMore(asks, own.Latest)) { said[id] = "Needs Keystone " + asks[0] + "." + asks[1] + " or newer, so get that first."; busy = false; yield break; }
+                along = own.Latest;
+            }
             try
             {
-                said[id] = Put(one, version, zip);
+                said[id] = Put(one, version, zip, along);
                 done.Add(id);
                 if (back || one.Left.Length > 0) { one.Left = back ? one.Latest : ""; Online.KeepNow(); }
             }
@@ -262,8 +279,51 @@ namespace Keystone
             busy = false;
         }
 
-        /// <summary>Read the zip through, unpack it outside GameData, and put it in place (or leave it waiting). What to show the player.</summary>
-        static string Put(Listed one, string version, byte[] zip)
+        // What KSPAssemblyDependency("Keystone", 0, 16) leaves in a library: 1 and 0, how many letters the name has and the name, and then the two numbers, four bytes each.
+        static readonly byte[] AsksMark = { 1, 0, 8, (byte)'K', (byte)'e', (byte)'y', (byte)'s', (byte)'t', (byte)'o', (byte)'n', (byte)'e' };
+
+        /// <summary>(Since 0.16.2) The Keystone a library asks the game for, by its first two numbers, read off the library's bytes; null where it asks for none.</summary>
+        internal static int[] Asks(byte[] library)
+        {
+            int[] most = null;
+            for (int i = Array.IndexOf(library, (byte)1); i >= 0 && i + AsksMark.Length + 8 <= library.Length; i = Array.IndexOf(library, (byte)1, i + 1))
+            {
+                int k = 1;
+                while (k < AsksMark.Length && library[i + k] == AsksMark[k]) k++;
+                if (k < AsksMark.Length) continue;
+                int m = BitConverter.ToInt32(library, i + k), n = BitConverter.ToInt32(library, i + k + 4);
+                if (m >= 0 && m < 100 && n >= 0 && n < 1000 && (most == null || m > most[0] || m == most[0] && n > most[1])) most = new[] { m, n };
+            }
+            return most;
+        }
+
+        /// <summary>Whether that is newer than a version of Keystone.</summary>
+        internal static bool AsksMore(int[] asks, string than)
+        {
+            if (asks == null) return false;
+            int[] has = Two(than);
+            return asks[0] > has[0] || asks[0] == has[0] && asks[1] > has[1];
+        }
+
+        /// <summary>The newest Keystone that any library in a download asks for, or null.</summary>
+        static int[] AsksIn(byte[] zip)
+        {
+            int[] most = null;
+            try
+            {
+                foreach (Zip.Entry e in Zip.Read(zip))
+                {
+                    if (e.Folder || !e.Name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)) continue;
+                    int[] asks = Asks(Zip.Bytes(zip, e));
+                    if (asks != null && (most == null || asks[0] > most[0] || asks[0] == most[0] && asks[1] > most[1])) most = asks;
+                }
+            }
+            catch (Exception) { }                                                      // (a broken zip: Put says so)
+            return most;
+        }
+
+        /// <summary>Read the zip through, unpack it outside GameData, and put it in place (or leave it waiting, what to show the player). With along, the Keystone that came with it.</summary>
+        static string Put(Listed one, string version, byte[] zip, string along = "")
         {
             List<string> own = OwnFolders(one);
             var files = Zip.Read(zip);
@@ -310,13 +370,13 @@ namespace Keystone
             {
                 lock (waiting) waiting.AddRange(swaps);
                 Kit.Log("Keystone", one.Name + " " + version + " unpacked in " + stage + ": to be put in when the game closes");
-                return version + " installs when you close the game";
+                return version + (along.Length > 0 ? " and Keystone " + along + " install when you close the game" : " installs when you close the game");
             }
             foreach (string[] s in swaps) Swap(s[0], s[1], s[2]);
             // (the staging folder, empty now that its folders have gone in: Keystone's own, and nothing in it)
             try { if (Directory.GetFileSystemEntries(stage).Length == 0) Directory.Delete(stage); } catch (Exception) { }
             Kit.Log("Keystone", one.Name + " brought up to " + version + "; the old folders kept in " + Replaced);
-            return version + " installed. Restart the game to use it.";
+            return version + (along.Length > 0 ? " and Keystone " + along + " installed, restart the game to use them." : " installed, restart the game to use it.");
         }
 
         /// <summary>The new folder put in place of the old, the old kept aside, and what the old kept in its PluginData that the new lacks carried over.</summary>
@@ -431,7 +491,7 @@ namespace Keystone
             string all = (words ?? "").Trim();
             if (all == "said") return (allBusy ? "(busy) " : "") + allSaid;
             // ("set ...": the mods set up only, for the button to be seen before it is pressed; "begin": then as the button does)
-            if (all == "begin") { BeginAll(Host.Instance, Listing.All); return allBusy ? "begun" : "not begun"; }
+            if (all == "begin") { BeginAll(Host.Instance, Listing.All, false); return allBusy ? "begun" : "not begun"; }
             bool only = all.StartsWith("set ");
             if (only) all = all.Substring(4).Trim();
             var set = new List<string>();
@@ -448,7 +508,7 @@ namespace Keystone
                 set.Add(one.Name + (CanUpdate(one, out string why) ? "" : " (cannot: " + why + ")"));
             }
             int can = Updatable(Listing.All).Count;
-            if (!only) BeginAll(Host.Instance, Listing.All);
+            if (!only) BeginAll(Host.Instance, Listing.All, false);
             return "set up: " + string.Join(", ", set.ToArray()) + "; " + can + " to update" + (only ? ", the button left to be pressed" : allBusy ? ", begun" : ", not begun");
         }
 

@@ -83,7 +83,7 @@ namespace Keystone
                 case 1:
                     made = Code(out int _, out int _);
                     GUIUtility.systemCopyBuffer = made;
-                    madeSaid = "Copied. Paste it to a friend.";
+                    madeSaid = "Copied, now paste it to a friend.";
                     break;
                 case 2:
                     read = Read(GUIUtility.systemCopyBuffer ?? "", out string why, out string _);
@@ -194,7 +194,7 @@ namespace Keystone
         {
             why = ""; keystone = "";
             int start = (code ?? "").IndexOf(Prefix, StringComparison.Ordinal);
-            if (start < 0) { why = "No code copied. Copy one that starts with KS1 first."; return null; }
+            if (start < 0) { why = "No code copied yet, so copy one that starts with KS1 first."; return null; }
             // (A message may break a code over lines, and put words after it: the code is taken with its pieces joined, and failing
             // that with the last piece left off, and the last two, and so on, until one reads to its end. Quotes and the like round
             // it are left out.)
@@ -222,7 +222,7 @@ namespace Keystone
             }
             if (text == null)
             {
-                why = readSome ? "The code is cut off. Copy all of it." : "Can't read this code. Copy all of it, or update Keystone.";
+                why = readSome ? "The code is cut off, so copy all of it." : "Can't read this code, so copy all of it or update Keystone.";
                 return null;
             }
             var list = new List<InCode>();
@@ -244,7 +244,7 @@ namespace Keystone
                 int eq = line.IndexOf('=');
                 if (current != null && eq > 0) current.Values.Add(new KeyValuePair<string, string>(line.Substring(0, eq), line.Substring(eq + 1)));
             }
-            if (!ended) { why = "The code is cut off. Copy all of it."; return null; }
+            if (!ended) { why = "The code is cut off, so copy all of it."; return null; }
             if (list.Count == 0) { why = "The code is empty."; return null; }
             return list;
         }
@@ -278,7 +278,7 @@ namespace Keystone
             return said.ToString();
         }
 
-        /// <summary>Every mod the code names that is here, set as it has them, its other settings as installed. What was done, in words.</summary>
+        /// <summary>Every mod the code names that is here, set as it has them, its other settings as installed (what was done, in words).</summary>
         static string Use(List<InCode> code)
         {
             // (to the second: a second code used within the minute must not write its own "before" over the first's)

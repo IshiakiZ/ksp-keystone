@@ -560,7 +560,7 @@ namespace KeystoneCosts
             return shared;
         }
 
-        /// <summary>What runs once a frame while measuring: the stack checked at the frame's start, and the frame added up at its end. (Its own methods are not measured.)</summary>
+        /// <summary>What runs once a frame while measuring: the stack checked at the frame's start, and the frame added up at its end (its own methods are not measured).</summary>
         sealed class Runner : MonoBehaviour
         {
             public HarmonyMeter Meter;

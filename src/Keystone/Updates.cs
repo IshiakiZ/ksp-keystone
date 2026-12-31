@@ -64,8 +64,7 @@ namespace Keystone
             }
 
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("All mods", GUILayout.Width(80f))) Go(null);
-            GUILayout.Space(6f);
+            Backs();
             GUILayout.Label("<b>Updates</b>", Title, GUILayout.ExpandWidth(true));
             GUILayout.EndHorizontal();
 
@@ -86,7 +85,7 @@ namespace Keystone
             GUILayout.Space(2f);
             GUILayout.BeginHorizontal();
             string label = Updater.AllBusy ? "Updating..." : updCan > 0 ? "Update all (" + updCan + ")" : "Update all";
-            GUI.enabled = updCan > 0 && !Updater.Busy;
+            GUI.enabled = (updCan > 0 || allowed.Value && updAskable > 0) && !Updater.Busy;
             if (GUILayout.Button(new GUIContent(label, "Old versions are kept in Keystone/Replaced"),
                     GUILayout.Width(Wide("Update all (00)"))))
                 Updater.BeginAll(this, all);

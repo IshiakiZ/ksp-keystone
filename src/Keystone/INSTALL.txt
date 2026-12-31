@@ -1,45 +1,40 @@
 Keystone @VERSION@
 for Kerbal Space Program 1.12.x
 
-The base a family of small mods stands on: one window that lists every mod installed (the
-mods of this family with their switches and settings, every other with what can be known of
-it), settings that are kept between runs, keys you can change, a page of what each mod costs,
-and a lens of its own (depth of field, motion blur, grain) for the mods that film. From
-0.9.0: a mod's errors on its row, every mod's keys in one list, and settings kept as sets.
+One window for all your KSP mods, so you can change their settings, update them and send feedback
+without leaving the game.
 
 INSTALL
-  Copy the Keystone folder in this download into your KSP's GameData folder. One
-  copy serves every mod that uses it. (Those mods' own downloads do not carry it: each links here.)
-  The page of what each mod costs needs the Harmony mod (HarmonyKSP); without it, the rest works.
-  Updating by hand over an older Keystone: delete KeystoneHarmony.dll from GameData/Keystone if
-  it is there. Keystone's companion for Harmony is KeystoneCosts.dll now, and takes its place.
+  Copy the Keystone folder into your KSP's GameData folder. It doesn't need any other mods, and you
+  only need one copy of it for all of them.
 
 USE
-  The keystone button on the game's toolbar, or Option-K on a Mac and Alt-K elsewhere.
-  Newer versions of your mods are looked for online about once a day (a switch at the foot of
-  the list turns it off). A mod with a newer release gets an Update button; nothing is
-  downloaded until you press it.
-  More mods, at the head of the list, shows mods by other people that go well with these.
-  Get fetches one from its makers' own releases on GitHub, with all it needs, after showing
-  you what that is; it is used from the game's next start.
-  Send feedback, at the foot of the list (or Feedback on one of these mods' pages), writes to
-  the author: a bug, an idea or a question. It is sent only when you press Send, to the
-  author's inbox at batch-ly.com, and from there also into a private list on GitHub that only
-  the author can read. What is sent shows everything that goes with your words.
-  If the author answers, you see it in the game the next time you start it. For that, Keystone
-  asks the same inbox once when the game starts, and only if you have sent a message (a switch
-  on the feedback page turns it off).
-  Anonymous reports: Keystone asks once, at the main menu, whether it may send the author a
-  small report each time you start the game. Nothing is gathered or sent unless you say yes.
-  In one: errors in these mods, whether the game closed properly, how fast it ran and on what
-  computer, which of these mods and which well-known others you have, which settings you
-  changed, how often effects were seen, and a rough outline of each flight. Never your name,
-  the names of crafts, crew or saves, files, places, or anything you type. The switch, the next
-  report as it will be sent, and a button that erases what you sent are under Reports, at the
-  foot of the list.
+  Press Alt-K (Option-K on a Mac), or the keystone button on the toolbar.
+  You need the Harmony mod for the Performance page.
 
-WHERE IT WORKS
-  Made and tried on Windows 11 (the game's own Direct3D 11). Tried on a Mac up to 0.10.0.
-  Nobody has run it on Linux yet.
+WHAT GOES ONLINE
+  * When you open the window, it asks GitHub, or a mod's own version file, if there's a newer
+    version. It only does that every few hours unless you press Check now or Update all, and you can
+    turn it off.
+  * When you press the button for an update or a mod in More mods, it downloads it from that mod's
+    GitHub page.
+  * When you press Send, your feedback goes to me at batch-ly.com and into a private GitHub list that
+    only I can read, and it shows you all of it before you send it.
+  * After you've sent something, it asks batch-ly.com every time the game starts if I've answered. It
+    sends a random key and its version number to do that, and you can turn that off too.
+  * It only sends anonymous reports if you say yes when it asks, and it doesn't collect anything
+    before that. A report has errors in these mods, whether the game closed properly, the day, how long you played and
+    how fast it ran, your graphics card, processor, memory, system, screen size and frame limit,
+    your KSP version, which of these mods and which well-known others you have and how many more,
+    the settings you changed in these mods, how often their effects showed up, and a rough outline
+    of each flight. It never has your name, craft, crew or save names, files, the places you fly
+    over, or anything you type. Reports go to batch-ly.com under a random number, and they're
+    deleted after three months. The server sees your IP address like any website does, but it isn't saved
+    with the report. The Reports page shows the next one and has a button that erases yours.
 
-Everything else: https://github.com/IshiakiZ/ksp-keystone
+I test it on one PC (Windows 11 with an RTX 4080 Super). It ran on a Mac up to 0.10.0, and I haven't
+tried it on Linux.
+
+If you want to send feedback, press Send feedback in the window or open an issue on the page below.
+
+More: https://github.com/IshiakiZ/ksp-keystone

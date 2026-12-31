@@ -71,8 +71,7 @@ namespace Keystone
                 Friends.Look(this);
             }
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("All mods", GUILayout.Width(80f))) Go(null);
-            GUILayout.Space(6f);
+            Backs();
             GUILayout.Label("<b>More mods</b>", Title, GUILayout.ExpandWidth(true));
             GUILayout.EndHorizontal();
             if (Listing.UsesCkan) GUILayout.Label("<color=#e0b050>You use CKAN, so get these there.</color>", Small);
@@ -170,7 +169,7 @@ namespace Keystone
             else if (Friends.Said(one).Length > 0) GUILayout.Label("<color=#86d086>" + Safe(Friends.Said(one)) + "</color>", Small);
         }
 
-        /// <summary>On the page of one of Keystone's mods: which other people's mods go well with it, and the way to them. Nothing where none does.</summary>
+        /// <summary>On the page of one of Keystone's mods: which other people's mods go well with it, and the way to them (nothing where none does).</summary>
         void FriendsOf(Listed one)
         {
             if (Event.current.type == EventType.Layout && (friendsOfWhom != one.Id || Time.realtimeSinceStartup - friendsAt > 4f))

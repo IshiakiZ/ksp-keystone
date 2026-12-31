@@ -4,7 +4,7 @@ One window for all your KSP mods, so you can change their settings, update them 
 
 ![Keystone's window](src/Keystone/img/keystone.webp)
 
-**Download:** [0.16.1 (pre-release)](https://github.com/IshiakiZ/ksp-keystone/releases/latest) · [SpaceDock](https://spacedock.info/mod/4665)
+**Download:** [0.16.2 (pre-release)](https://github.com/IshiakiZ/ksp-keystone/releases/latest) · [SpaceDock](https://spacedock.info/mod/4665)
 
 ## What it does
 
@@ -18,6 +18,7 @@ One window for all your KSP mods, so you can change their settings, update them 
 New in the 0.16 pre-releases:
 
 * You can update to pre-releases too, and there's a button to go back to the version you had before
+* There's a Back button on every page
 * **More mods:** a page with other people's mods that go well with the ones you have
 
 | Changing the weather |
@@ -50,7 +51,7 @@ Put the `Keystone` folder in `GameData`, and you only need one copy of it for al
 
 ## What goes online
 
-* About once a day it asks GitHub, or a mod's own version file, if there's a newer version, and you can turn that off.
+* When you open the window, it asks GitHub, or a mod's own version file, if there's a newer version. It only does that every few hours unless you press Check now or Update all, and you can turn it off.
 * When you press Update, it downloads the update from the mod's GitHub page. If you installed a mod with CKAN, it leaves that one to CKAN.
 * When you press Get in More mods (0.16.0), it downloads that mod from its GitHub page.
 * When you press Send, your feedback goes to me at batch-ly.com (my site) and into a private GitHub list that only I can read, and it shows you all of it before you send it.

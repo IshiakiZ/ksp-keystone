@@ -130,7 +130,7 @@ namespace Keystone
     /// Every mod installed, found in this order: what CKAN wrote down when it installed mods (its registry, in the game's
     /// CKAN folder, if the player uses CKAN); Keystone's own mods; the .version files in GameData (the form KSP-AVC
     /// reads); the libraries the game has loaded; and whatever folders are left. Each thing found is added to the mod
-    /// that owns its file or its folder. Nothing here is fetched from anywhere.
+    /// that owns its file or its folder (nothing here is fetched from anywhere).
     /// </summary>
     public static class Listing
     {
@@ -714,7 +714,8 @@ namespace Keystone
                 string folder = Path.GetFileName(path);
                 if (folder == "Squad" || folder == "SquadExpansion" || m.ByFolder.ContainsKey(folder)) continue;
                 var one = new Listed { Id = folder, Name = Spelt(folder) };
-                if (Files(path, ".dll", true).Count > 0) one.Note = "Didn't load, see KSP.log";
+                List<string> libraries = Files(path, ".dll", true);
+                if (libraries.Count > 0) one.Note = AsksMore(libraries) ?? "Didn't load, see KSP.log";
                 m.List.Add(one);
                 m.Own(one, folder);
             }
@@ -723,7 +724,31 @@ namespace Keystone
                 foreach (KeyValuePair<string, Listed> file in m.ByFile)
                     if (file.Value == one && file.Key.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) && file.Key.IndexOf("/PluginData/", StringComparison.OrdinalIgnoreCase) < 0
                         && File.Exists(m.Root + "/" + file.Key) && one.Libraries.Count == 0 && one.Note.Length == 0)
-                        one.Note = "Didn't load, see KSP.log";
+                        one.Note = AsksMore(new[] { m.Root + "/" + file.Key }) ?? "Didn't load, see KSP.log";
+            // (Since 0.16.2: and one known by its .version file, which said nothing of it: Natural Weather 0.9.0 beside Keystone 0.15, 2026-12-30)
+            foreach (Listed one in m.List)
+            {
+                if (one.Libraries.Count > 0 || one.Note.Length > 0) continue;
+                foreach (string folder in one.Folders)
+                {
+                    if (folder.Length == 0 || folder.IndexOf(':') >= 0) continue;
+                    foreach (string place in new[] { folder, folder + "/Plugins", folder + "/Plugin" })
+                        if (one.Note.Length == 0 && Directory.Exists(m.Data + "/" + place)) one.Note = AsksMore(Directory.GetFiles(m.Data + "/" + place, "*.dll")) ?? "";
+                }
+            }
+        }
+
+        /// <summary>What to say of a mod whose library the game left out because it asks for a newer Keystone than this one; null where that is not why.</summary>
+        static string AsksMore(IEnumerable<string> libraries)
+        {
+            foreach (string file in libraries)
+                try
+                {
+                    int[] asks = Updater.Asks(File.ReadAllBytes(file));
+                    if (Updater.AsksMore(asks, Kit.Version)) return "Didn't load, it needs Keystone " + asks[0] + "." + asks[1] + " or newer.";
+                }
+                catch (Exception) { }
+            return null;
         }
 
         /// <summary>What needs what: each need is answered by the mod installed that goes by that name.</summary>

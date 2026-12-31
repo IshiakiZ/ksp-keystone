@@ -50,7 +50,7 @@ namespace Keystone
         /// For a mod that keeps the far camera's depths itself, copied as that camera's solid things are done, into a picture of one
         /// float a pixel at the camera's size (Natural Ocean does, for its sea): handed here every frame, it is what this pass reads,
         /// and this copies none of its own. The same depths copied twice at the same moment were a whole picture copied once too
-        /// often every frame, and the far camera's own picture put away and taken up again once more. Null when it stops.
+        /// often every frame, and the far camera's own picture put away and taken up again once more (null when it stops).
         /// </summary>
         public static void FarDepthKept(RenderTexture depths)
         {

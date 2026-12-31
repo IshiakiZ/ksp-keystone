@@ -18,7 +18,7 @@ namespace Keystone
         public float Width, Height;
         /// <summary>How dark it is behind what is drawn in it, 0 to 1 (the game's window is see-through; Keystone's own is 0.5).</summary>
         public float Shade = 0.5f;
-        /// <summary>Where on the screen it is first opened, as shares of the room there is beside it: the middle, unless said. (Since 0.16.0.)</summary>
+        /// <summary>Where on the screen it is first opened, as shares of the room there is beside it: the middle, unless said (since 0.16.0).</summary>
         public Vector2 First = new Vector2(0.5f, 0.5f);
         /// <summary>Said when it is shut, by its close mark, by the mod, or with its scene.</summary>
         public event Action Closed;

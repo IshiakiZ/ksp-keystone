@@ -385,7 +385,7 @@ namespace Keystone
             {
                 var names = new List<string>();
                 foreach (Pack p in need) names.Add(p.Name + " " + p.Version);
-                said[one.Id] = "Installed. Restart the game to use it.";
+                said[one.Id] = "Installed, restart the game to use it.";
                 Kit.Log("Keystone", one.Name + " put in from its makers' releases: " + string.Join(", ", names.ToArray()) + "; " + string.Join(", ", put[one.Id].ToArray()));
                 Listing.Again();
             }
@@ -502,7 +502,7 @@ namespace Keystone
             return from <= name.Length - parts[parts.Length - 1].Length;
         }
 
-        /// <summary>All of it moved into GameData, or none: where one cannot go in, those before it are taken back out. The places it has gone to. (Aside.)</summary>
+        /// <summary>All of it moved into GameData, or none: where one cannot go in, those before it are taken back out. The places it has gone to (aside).</summary>
         static List<string> GoIn(List<string[]> laid)
         {
             var moved = new List<string[]>();
@@ -530,7 +530,7 @@ namespace Keystone
         /// <summary>
         /// A folder or a file moved. A virus scanner reads through what has just been written, and Windows moves no folder in which a
         /// file is open ("Access to the path is denied": three of the first twelve mods this page fetched, 2026-12-28): tried again
-        /// for twenty seconds, and then, if copy, copied instead. (Aside: it waits.)
+        /// for twenty seconds, and then, if copy, copied instead (aside: it waits).
         /// </summary>
         static void Moved(string from, string to, bool copy)
         {
@@ -604,7 +604,7 @@ namespace Keystone
         /// <summary>
         /// The room left on a folder's disk, in bytes (less than nought: not known). Mono's DriveInfo first asks every drive what it is,
         /// and a mapped network drive whose server is away takes 21 s to answer (Cinema Camera met it before: Bodies.cs, Room): on
-        /// Windows only this disk is asked, of Windows itself. (Aside.)
+        /// Windows only this disk is asked, of Windows itself (aside).
         /// </summary>
         static double Room(string folder, bool windows)
         {
@@ -622,7 +622,7 @@ namespace Keystone
         /// <summary>Where the downloads are kept and unpacked: a folder of this page's own, beside the updates that wait there.</summary>
         static string Stages => Path.Combine(Path.Combine(Path.Combine(Root, "Keystone"), "Updates"), "More-mods");
 
-        /// <summary>The folder it was unpacked in, this page's own, gone again with what is left in it. (Aside.)</summary>
+        /// <summary>The folder it was unpacked in, this page's own, gone again with what is left in it (aside).</summary>
         static void Tidy(string stage)
         {
             try

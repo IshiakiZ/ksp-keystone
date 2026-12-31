@@ -21,7 +21,7 @@ namespace Keystone
         public float open;
         /// <summary>How grainy the film or sensor is in the middle tones, 0 to 1: at 1 very grainy (some 18 levels of 255), a cinema camera at its own base ISO about 0.05.</summary>
         public float grain;
-        /// <summary>How much grainier the shadows are than the middle tones: the sensor's own noise against the light's own, in the middle tones (a cinema camera at its base ISO about 0.3, more at a faster film speed). 0: no grainier.</summary>
+        /// <summary>How much grainier the shadows are than the middle tones: the sensor's own noise against the light's own, in the middle tones (a cinema camera at its base ISO about 0.3, more at a faster film speed, 0: no grainier).</summary>
         public float grainDark;
         /// <summary>The lens's own marks, each 0 (none) to 1: darker corners, colours parting towards the corners, and the bend of a wide lens.</summary>
         public float corners, fringe, bend;

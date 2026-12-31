@@ -68,8 +68,7 @@ namespace Keystone
                 feedbackGitHub = Feedback.GitHubOf(Feedback.About);
             }
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("All mods", GUILayout.Width(80f))) Go(null);
-            GUILayout.Space(6f);
+            Backs();
             GUILayout.Label("<b>Feedback</b>", Title, GUILayout.ExpandWidth(true));
             GUILayout.EndHorizontal();
             GUILayout.Space(4f);
@@ -88,12 +87,14 @@ namespace Keystone
             }
             GUILayout.Label("<b>Mod</b>", Rich);
             int at = Mathf.Max(0, Array.IndexOf(feedbackNames, Feedback.About));
-            int columns = Width >= 640f ? 4 : Width >= 500f ? 3 : 2;
+            // (as many to a row as there is room for: until 0.16.1 three to a row were cut short beside the bar in a window 500 to 530 wide)
+            float widest = 60f; foreach (string name in feedbackNames) widest = Mathf.Max(widest, GUI.skin.button.CalcSize(new GUIContent(name)).x + 4f);
+            int columns = Mathf.Clamp((int)((PageWide - 10f) / widest), 1, 4);
             int chose = GUILayout.SelectionGrid(at, feedbackNames, columns);
             if (chose != at && chose >= 0 && chose < feedbackNames.Length) aboutWanted = feedbackNames[chose];
             GUILayout.Space(4f);
 
-            int kind = GUILayout.Toolbar(Feedback.Kind, Feedback.KindNames);
+            int kind = GUILayout.SelectionGrid(Feedback.Kind, Feedback.KindNames, PageWide >= 396f ? Feedback.KindNames.Length : 3);
             if (kind != Feedback.Kind) kindWanted = kind;
             GUILayout.Space(2f);
             GUILayout.Label(Feedback.Kind == 0 ? "What happened?" : Feedback.Kind == 1 ? "Your idea" : Feedback.Kind == 3 ? "Your question" : "Your message", Rich);
@@ -125,7 +126,7 @@ namespace Keystone
             GUI.enabled = could && Feedback.CanSend;
             if (GUILayout.Button(Feedback.Sending ? "Sending" : "Send", GUILayout.Width(90f))) Feedback.Send(this, false);
             GUI.enabled = could;
-            if (feedbackGitHub.Length > 0 && GUILayout.Button(new GUIContent("GitHub issue", "Public. Needs a GitHub account."), GUILayout.Width(Wide("GitHub issue"))))
+            if (feedbackGitHub.Length > 0 && GUILayout.Button(new GUIContent("GitHub issue", "Public, and needs a GitHub account"), GUILayout.Width(Wide("GitHub issue"))))
                 Feedback.AsIssue(feedbackGitHub);
             if (GUILayout.Button("Copy", GUILayout.Width(Wide("Copy"))))
                 Feedback.Copy();
@@ -133,7 +134,7 @@ namespace Keystone
             GUILayout.EndHorizontal();
             GUILayout.Label(Feedback.State.Length > 0 ? Feedback.State : " ", Small);
             GUILayout.Space(4f);
-            GUILayout.Label("<color=#9a9a9a>Goes to the author through batch-ly.com and into a private GitHub list. Your IP isn't saved.</color>", Small);
+            GUILayout.Label("<color=#9a9a9a>Goes to the author through batch-ly.com and into a private GitHub list, and your IP isn't saved.</color>", Small);
 
             GUILayout.EndVertical();
             if (e.type == EventType.Repaint) pageHigh = GUILayoutUtility.GetLastRect().height;
@@ -428,7 +429,7 @@ namespace Keystone
                 }
                 if (url.Length > 2000) url = head + Uri.EscapeDataString("(paste the message here)");
                 Application.OpenURL(url);
-                State = "Opened GitHub in your browser. The text is copied too.";
+                State = "Opened GitHub in your browser and copied the text.";
             }
             catch (Exception ex) { State = "<color=#e0a040>Couldn't open GitHub: " + Host.Safe(ex.Message) + "</color>"; }
         }
@@ -518,7 +519,7 @@ namespace Keystone
             }
             if (Web.Unreached(ask))
             {
-                State = "<color=#e0a040>Not sent: no connection (" + Host.Safe(ask.error) + "). Try again later.</color>";
+                State = "<color=#e0a040>Not sent: no connection (" + Host.Safe(ask.error) + "), so try again later.</color>";
                 Kit.Log("Keystone", "feedback not sent: " + ask.error);
                 return;
             }
@@ -530,7 +531,7 @@ namespace Keystone
                 Steps = "";
                 Back = null;
                 taken();
-                State = "<color=#9fd89f>Sent, thanks!" + (Letters.On ? " Replies show up in the game." : "") + "</color>";
+                State = "<color=#9fd89f>Sent, thanks" + (Letters.On ? ", and replies show up in the game" : "") + ".</color>";
                 Kit.Log("Keystone", "feedback sent");
                 return;
             }

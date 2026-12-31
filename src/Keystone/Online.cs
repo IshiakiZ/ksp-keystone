@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Networking;
 
@@ -12,7 +13,7 @@ namespace Keystone
     /// <summary>
     /// What can be learnt online about the mods installed: whether a newer version is out, and what is new in it.
     /// On as installed since Keystone 0.8 (the owner asked that the mods fetch GitHub for new releases), and a switch
-    /// (Keystone's own setting "online"). Then, at most once a day for each mod,
+    /// (Keystone's own setting "online"). Then, at most every four hours for each mod,
     /// and one request at a time, it asks two kinds of public address, with plain GET requests that carry nothing about
     /// the player: the copy of a mod's .version file its makers keep online (the address its .version file or CKAN
     /// names, as KSP-AVC asks it), and GitHub's page of a repository's latest release. What it learns is kept in
@@ -22,12 +23,11 @@ namespace Keystone
     /// </summary>
     public static class Online
     {
-        const double Hours = 20;                 // (a mod is looked at again only after this long: about once a day)
-        const float Apart = 1.5f;                // seconds between one request and the next
+        const double Hours = 4, Asked = 1.0 / 6; // (a mod is looked at again only after this long; and only after ten minutes where the player asks for it)
+        const int Together = 6;                  // so many mods asked about at a time
         const int Longest = 900;                 // characters of a release's notes kept
 
         static bool looking;
-        static float lookedNowAt = -1000f;
         static DateTime githubResting = DateTime.MinValue;
         static bool older;                          // (what is kept was learnt by another version of Keystone, which may not have looked for all of it: look again)
         static string state = "";
@@ -64,7 +64,8 @@ namespace Keystone
                 if (long.TryParse(Text(learnt, "beforeZipBytes"), NumberStyles.Integer, CultureInfo.InvariantCulture, out long beforeBytes)) one.BeforeZipBytes = beforeBytes;
                 if (long.TryParse(Text(learnt, "at"), NumberStyles.Integer, CultureInfo.InvariantCulture, out long ticks) && ticks > 0) one.LatestAt = new DateTime(ticks, DateTimeKind.Utc);
             }
-            if (kept.TryGetValue("state", out object said) && said is string words && state.Length == 0) state = words;
+            // (when it last looked; not what it found then, which may have been put in since)
+            if (kept.TryGetValue("state", out object said) && said is string words && state.Length == 0) { int found = words.IndexOf(": ", StringComparison.Ordinal); state = found > 0 ? words.Substring(0, found) : words; }
         }
 
         static string Text(Dictionary<string, object> map, string key) => map.TryGetValue(key, out object value) && value is string s ? s : "";
@@ -99,139 +100,172 @@ namespace Keystone
         }
 
         /// <summary>
-        /// Look, in the background, if the player allows it: for every mod not looked at in the last day (or, with now, for
-        /// every mod, if the last look asked for was more than ten minutes ago).
+        /// Look, in the background, if the player allows it: for every mod not looked at in the last few hours (with now: in the last
+        /// ten minutes).
         /// </summary>
         internal static void Look(MonoBehaviour host, bool now)
         {
-            if (!Allowed || looking || host == null) return;
-            if (now)
-            {
-                if (Time.realtimeSinceStartup - lookedNowAt < 600f) { state = "Checked just now. Try again in 10 minutes."; return; }
-                lookedNowAt = Time.realtimeSinceStartup;
-            }
-            host.StartCoroutine(Run(now));
+            if (Allowed && !looking && host != null) host.StartCoroutine(Run(host, now));
         }
 
-        static IEnumerator Run(bool now)
+        /// <summary>(Since 0.16.2, for "Update all": it brought in only what the last look had found, up to a day before.) Every mod looked at now and waited for, but for those looked at in the last ten minutes.</summary>
+        internal static IEnumerator Fresh(MonoBehaviour host)
+        {
+            while (looking) yield return null;
+            if (Allowed) yield return host.StartCoroutine(Run(host, true, true));
+        }
+
+        /// <summary>One look: the mods it asks about, how far it is and what it found.</summary>
+        sealed class Round { public List<Listed> Due; public int Next, Working, Done, Newer, Tests, Failed; }
+        static readonly HashSet<string> awaited = new HashSet<string>();
+        /// <summary>(Since 0.16.2) Whether this one is still to be looked at in the look going on.</summary>
+        public static bool Awaits(Listed one) => looking && one != null && awaited.Contains(one.Id);
+
+        // (Since 0.16.2 several mods at a time: one after another, a second and a half between two questions, a look at forty mods
+        // took over two minutes, and until its turn came a mod's page called the version of the day before the newest.)
+        static IEnumerator Run(MonoBehaviour host, bool now, bool quiet = false)
         {
             looking = true;
             IList<Listed> list = Listing.All;
-            var due = new List<Listed>();
+            var due = new List<Listed>(); awaited.Clear();
             foreach (Listed one in list)
-                if ((Address(one.Remote).Length > 0 || one.GitHub.Length > 0) && (now || older || (DateTime.UtcNow - one.LatestAt).TotalHours > Hours)) due.Add(one);
-            bool every = due.Count > 0;
-            int done = 0, newer = 0, tests = 0, failed = 0;
-            foreach (Listed one in due)
-            {
-                if (!Allowed) { every = false; break; }                     // (switched off half way: stop)
-                state = "Checking " + (done + 1) + " of " + due.Count;
-                string latest = "", notes = "", page = "", from = "", zip = "", what = "";
-                string pre = "", preWhat = "", prePage = "", preZip = "";
-                long zipBytes = 0, preZipBytes = 0, beforeZipBytes = 0;
-                string before = "", beforeZip = "";
-                bool heard = false, olderOnly = false, titled = false;
-                // Its .version file as its makers keep it online.
-                string remote = Address(one.Remote);
-                if (remote.Length > 0)
-                {
-                    using (UnityWebRequest ask = Ask(remote, false))
-                    {
-                        yield return ask.SendWebRequest();
-                        if (Fine(ask))
-                        {
-                            int at = 0;
-                            if (Json.Read(ask.downloadHandler.text, ref at) is Dictionary<string, object> said)
-                            {
-                                latest = VersionIn(said);
-                                if (latest.Length > 0 && !ForThisGame(said)) { latest = ""; olderOnly = true; }
-                                if (latest.Length > 0) { from = "its .version file online"; heard = true; }
-                            }
-                        }
-                    }
-                    yield return new WaitForSecondsRealtime(Apart);
-                }
-                // Its releases on GitHub: the latest release's version, what is new in it in a few words, its page and its
-                // download. (Since 0.13.0 the list of its newest releases, not only the latest, so that a newer one its makers
-                // marked a prerelease is known too: offered on its page as such, never by "Update all".)
-                if (one.GitHub.Length > 0 && DateTime.UtcNow > githubResting)
-                {
-                    using (UnityWebRequest ask = Ask("https://api.github.com/repos/" + one.GitHub + "/releases?per_page=10", true))
-                    {
-                        yield return ask.SendWebRequest();
-                        if (Fine(ask))
-                        {
-                            int at = 0;
-                            if (Json.Read(ask.downloadHandler.text, ref at) is List<object> releases)
-                            {
-                                // (newest first: the first that is not a prerelease is what GitHub calls its latest release, and the
-                                // first prerelease is the newest one)
-                                Dictionary<string, object> full = null, test = null, back = null;
-                                foreach (object item in releases)
-                                {
-                                    if (!(item is Dictionary<string, object> release) || Text(release, "draft") == "true" || Text(release, "tag_name").Length == 0) continue;
-                                    // (A release made before this line of the game came out is for an older game, and no update for
-                                    // this one. The latest release of the old fork that CKAN's stock configs for EVE name, of 2019 for
-                                    // KSP 1.8, was called newer than the configs CKAN had installed for EVE Redux.)
-                                    if (MadeBeforeThisGame(Text(release, "published_at"))) { olderOnly = true; continue; }
-                                    if (Text(release, "prerelease") == "true") { if (test == null) test = release; }
-                                    else if (full == null) full = release;
-                                    // (since 0.16.1: one whose title says it is a pre-release: the newest release before it of an older line, 0.14.4 for 0.15.1)
-                                    else if (back == null && SaysPre(Text(full, "name")) && Updater.OlderLine(Text(release, "tag_name"), Text(full, "tag_name"))) back = release;
-                                    if (full != null && test != null && (back != null || !SaysPre(Text(full, "name")))) break;
-                                }
-                                if (full != null)
-                                {
-                                    string tag = Text(full, "tag_name");
-                                    if (latest.Length == 0) { latest = tag; from = "GitHub"; }
-                                    notes = Notes(Text(full, "body"));
-                                    what = What(Text(full, "body"), Text(full, "name"), one.Name, tag);
-                                    page = Text(full, "html_url");
-                                    zip = ZipOf(full, one, out zipBytes);
-                                    titled = SaysPre(Text(full, "name"));
-                                    if (back != null) { before = Text(back, "tag_name"); beforeZip = ZipOf(back, one, out beforeZipBytes); }
-                                    heard = true;
-                                }
-                                // (a prerelease, only if it is newer than the latest release: an old test of a version since released is not one)
-                                if (test != null)
-                                {
-                                    string tag = Text(test, "tag_name");
-                                    string over = latest.Length > 0 ? latest : one.Version;
-                                    if (Listing.Newer(Core(tag), Core(over)) > 0)
-                                    {
-                                        pre = tag; preWhat = What(Text(test, "body"), Text(test, "name"), one.Name, tag); prePage = Text(test, "html_url");
-                                        preZip = ZipOf(test, one, out preZipBytes);
-                                        heard = true;
-                                    }
-                                }
-                            }
-                        }
-                        else if (ask.responseCode == 403 || ask.responseCode == 429)
-                            githubResting = DateTime.UtcNow.AddHours(1);              // (GitHub allows sixty such questions an hour from one place without signing in: rest)
-                    }
-                    yield return new WaitForSecondsRealtime(Apart);
-                }
-                done++;
-                // (all that was found online is for older games: nothing newer for this one)
-                if (latest.Length == 0 && olderOnly) { latest = one.Version; from = "online, for older games only"; notes = ""; page = ""; what = ""; heard = true; }
-                if (heard)
-                {
-                    one.Latest = Strip(latest); one.LatestNotes = notes; one.LatestPage = page; one.LatestFrom = from; one.LatestAt = DateTime.UtcNow;
-                    one.LatestZip = zip; one.LatestZipBytes = zipBytes; one.LatestWhat = what;
-                    one.Pre = Strip(pre); one.PreWhat = preWhat; one.PrePage = prePage; one.PreZip = preZip; one.PreZipBytes = preZipBytes;
-                    one.LatestPre = titled; one.Before = Strip(before); one.BeforeZip = beforeZip; one.BeforeZipBytes = beforeZipBytes;
-                    if (one.Behind) newer++;
-                    else if (one.PreNewer) tests++;
-                }
-                else failed++;
-            }
-            state = due.Count == 0 ? "" : "Checked " + DateTime.Now.ToString("d MMM, HH:mm", CultureInfo.InvariantCulture)
+                if ((Address(one.Remote).Length > 0 || one.GitHub.Length > 0) && (older || (DateTime.UtcNow - one.LatestAt).TotalHours > (now ? Asked : Hours))) { due.Add(one); awaited.Add(one.Id); }
+            if (due.Count == 0) { if (now && !quiet) state = "Checked just now, so try again in 10 minutes."; looking = false; yield break; }
+            // (those not looked at for longest first: GitHub answers sixty questions an hour)
+            due.Sort((a, b) => a.LatestAt.CompareTo(b.LatestAt));
+            var round = new Round { Due = due };
+            for (int n = 0; n < Together && n < due.Count; n++) { round.Working++; host.StartCoroutine(Several(round)); }
+            while (round.Working > 0) { state = "Checking " + Math.Min(round.Done + 1, due.Count) + " of " + due.Count; yield return null; }
+            bool every = round.Done == due.Count;                    // (not all: switched off half way)
+            int newer = round.Newer, tests = round.Tests, failed = round.Failed; awaited.Clear();
+            state = "Checked " + DateTime.Now.ToString("d MMM, HH:mm", CultureInfo.InvariantCulture)
                     + (newer == 0 ? ": up to date" : newer == 1 ? ": 1 update" : ": " + newer + " updates")
                     + (tests > 0 ? ", " + tests + (tests == 1 ? " pre-release" : " pre-releases") : "") + (failed > 0 ? ", " + failed + " failed" : "")
                     + (DateTime.UtcNow < githubResting ? " (GitHub is busy, try again in an hour)" : "");
             if (every) older = false;
             Keep(list);
             looking = false;
+        }
+
+        /// <summary>One mod after another, until none is left: a few of these run at a time.</summary>
+        static IEnumerator Several(Round round)
+        {
+            while (Allowed && round.Next < round.Due.Count)
+            {
+                Listed one = round.Due[round.Next++]; IEnumerator asks = One(one, round);
+                while (true)
+                {
+                    object wait;
+                    try { if (!asks.MoveNext()) break; wait = asks.Current; }
+                    catch (Exception ex) { round.Failed++; Kit.Log("Keystone", "could not look for a newer " + one.Name + ": " + ex.Message); (asks as IDisposable)?.Dispose(); break; }
+                    yield return wait;
+                }
+                round.Done++; awaited.Remove(one.Id);
+            }
+            round.Working--;
+        }
+
+        /// <summary>(Read beside the game: a mod with long notes has a few hundred thousand letters of them.)</summary>
+        static Task<object> Read(string text) => Task.Run(() => { int at = 0; return Json.Read(text, ref at); });
+
+        /// <summary>What is online about one mod.</summary>
+        static IEnumerator One(Listed one, Round round)
+        {
+            string latest = "", notes = "", page = "", from = "", zip = "", what = "";
+            string pre = "", preWhat = "", prePage = "", preZip = "";
+            long zipBytes = 0, preZipBytes = 0, beforeZipBytes = 0;
+            string before = "", beforeZip = "";
+            bool heard = false, olderOnly = false, titled = false;
+            // Its .version file as its makers keep it online.
+            string remote = Address(one.Remote);
+            if (remote.Length > 0)
+            {
+                using (UnityWebRequest ask = Ask(remote, false))
+                {
+                    yield return ask.SendWebRequest();
+                    if (Fine(ask))
+                    {
+                        Task<object> read = Read(ask.downloadHandler.text); while (!read.IsCompleted) yield return null;
+                        if (read.Result is Dictionary<string, object> said)
+                        {
+                            latest = VersionIn(said);
+                            if (latest.Length > 0 && !ForThisGame(said)) { latest = ""; olderOnly = true; }
+                            if (latest.Length > 0) { from = "its .version file online"; heard = true; }
+                        }
+                    }
+                }
+            }
+            // Its releases on GitHub: the latest release's version, what is new in it in a few words, its page and its
+            // download. (Since 0.13.0 the list of its newest releases, not only the latest, so that a newer one its makers
+            // marked a prerelease is known too: offered on its page as such, never by "Update all".)
+            if (one.GitHub.Length > 0 && DateTime.UtcNow > githubResting)
+            {
+                using (UnityWebRequest ask = Ask("https://api.github.com/repos/" + one.GitHub + "/releases?per_page=10", true))
+                {
+                    yield return ask.SendWebRequest();
+                    if (Fine(ask))
+                    {
+                        Task<object> read = Read(ask.downloadHandler.text); while (!read.IsCompleted) yield return null;
+                        if (read.Result is List<object> releases)
+                        {
+                            // (newest first: the first that is not a prerelease is what GitHub calls its latest release, and the
+                            // first prerelease is the newest one)
+                            Dictionary<string, object> full = null, test = null, back = null;
+                            foreach (object item in releases)
+                            {
+                                if (!(item is Dictionary<string, object> release) || Text(release, "draft") == "true" || Text(release, "tag_name").Length == 0) continue;
+                                // (A release made before this line of the game came out is for an older game, and no update for
+                                // this one. The latest release of the old fork that CKAN's stock configs for EVE name, of 2019 for
+                                // KSP 1.8, was called newer than the configs CKAN had installed for EVE Redux.)
+                                if (MadeBeforeThisGame(Text(release, "published_at"))) { olderOnly = true; continue; }
+                                if (Text(release, "prerelease") == "true") { if (test == null) test = release; }
+                                else if (full == null) full = release;
+                                // (since 0.16.1: one whose title says it is a pre-release: the newest release before it of an older line, 0.14.4 for 0.15.1)
+                                else if (back == null && SaysPre(Text(full, "name")) && Updater.OlderLine(Text(release, "tag_name"), Text(full, "tag_name"))) back = release;
+                                if (full != null && test != null && (back != null || !SaysPre(Text(full, "name")))) break;
+                            }
+                            if (full != null)
+                            {
+                                string tag = Text(full, "tag_name");
+                                if (latest.Length == 0) { latest = tag; from = "GitHub"; }
+                                notes = Notes(Text(full, "body"));
+                                what = What(Text(full, "body"), Text(full, "name"), one.Name, tag);
+                                page = Text(full, "html_url");
+                                zip = ZipOf(full, one, out zipBytes);
+                                titled = SaysPre(Text(full, "name"));
+                                if (back != null) { before = Text(back, "tag_name"); beforeZip = ZipOf(back, one, out beforeZipBytes); }
+                                heard = true;
+                            }
+                            // (a prerelease, only if it is newer than the latest release: an old test of a version since released is not one)
+                            if (test != null)
+                            {
+                                string tag = Text(test, "tag_name");
+                                string over = latest.Length > 0 ? latest : one.Version;
+                                if (Listing.Newer(Core(tag), Core(over)) > 0)
+                                {
+                                    pre = tag; preWhat = What(Text(test, "body"), Text(test, "name"), one.Name, tag); prePage = Text(test, "html_url");
+                                    preZip = ZipOf(test, one, out preZipBytes);
+                                    heard = true;
+                                }
+                            }
+                        }
+                    }
+                    else if (ask.responseCode == 403 || ask.responseCode == 429)
+                        githubResting = DateTime.UtcNow.AddHours(1);              // (GitHub allows sixty such questions an hour from one place without signing in: rest)
+                }
+            }
+            // (all that was found online is for older games: nothing newer for this one)
+            if (latest.Length == 0 && olderOnly) { latest = one.Version; from = "online, for older games only"; notes = ""; page = ""; what = ""; heard = true; }
+            if (heard)
+            {
+                one.Latest = Strip(latest); one.LatestNotes = notes; one.LatestPage = page; one.LatestFrom = from; one.LatestAt = DateTime.UtcNow;
+                one.LatestZip = zip; one.LatestZipBytes = zipBytes; one.LatestWhat = what;
+                one.Pre = Strip(pre); one.PreWhat = preWhat; one.PrePage = prePage; one.PreZip = preZip; one.PreZipBytes = preZipBytes;
+                one.LatestPre = titled; one.Before = Strip(before); one.BeforeZip = beforeZip; one.BeforeZipBytes = beforeZipBytes;
+                if (one.Behind) round.Newer++;
+                else if (one.PreNewer) round.Tests++;
+            }
+            else round.Failed++;
         }
 
         /// <summary>An address that may be asked: https only (and, for trying things on a development build, a file on this computer).</summary>
@@ -476,14 +510,14 @@ namespace Keystone
                     if (files.Length > 0) { one.Remote = "file://" + Path.GetFullPath(files[0]); pointed++; break; }
                 }
             }
-            lookedNowAt = -1000f;
+            foreach (Listed one in Listing.All) one.LatestAt = default(DateTime);
             if (!Allowed) Kit.OnlineSwitch.Value = true;
             Look(Host.Instance, true);
             return "looking at " + pointed + " local .version files as if online";
         }
 
         /// <summary>(For the development build: what the window's "Look now" does, from outside.)</summary>
-        public static string LookNow() { lookedNowAt = -1000f; Look(Host.Instance, true); return Allowed ? "looking" : "not allowed: the online switch is off"; }
+        public static string LookNow() { foreach (Listed one in Listing.All) one.LatestAt = default(DateTime); Look(Host.Instance, true); return Allowed ? "looking" : "not allowed: the online switch is off"; }
 
         /// <summary>(For the development build: after TryOffline, the switch off again, the real addresses back, and what was learnt forgotten.)</summary>
         public static string Forget()
