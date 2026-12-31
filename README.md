@@ -4,7 +4,7 @@ One window for all your KSP mods, so you can change their settings, update them 
 
 ![Keystone's window](src/Keystone/img/keystone.webp)
 
-**Download:** [0.16.2 (pre-release)](https://github.com/IshiakiZ/ksp-keystone/releases/latest) · [SpaceDock](https://spacedock.info/mod/4665)
+**Download:** [0.17.0 (pre-release)](https://github.com/IshiakiZ/ksp-keystone/releases/latest) · [SpaceDock](https://spacedock.info/mod/4665)
 
 ## What it does
 
@@ -54,7 +54,7 @@ Put the `Keystone` folder in `GameData`, and you only need one copy of it for al
 * When you open the window, it asks GitHub, or a mod's own version file, if there's a newer version. It only does that every few hours unless you press Check now or Update all, and you can turn it off.
 * When you press Update, it downloads the update from the mod's GitHub page. If you installed a mod with CKAN, it leaves that one to CKAN.
 * When you press Get in More mods (0.16.0), it downloads that mod from its GitHub page.
-* When you press Send, your feedback goes to me at batch-ly.com (my site) and into a private GitHub list that only I can read, and it shows you all of it before you send it.
+* When you press Send, your feedback and the screenshots you added go to me at batch-ly.com (my site) and into a private GitHub list that only I can read, and it shows you all of it before you send it.
 * After you've sent something, it asks batch-ly.com every time the game starts if I've answered. It sends a random key and its version number to do that, and you can turn that off too.
 * It only sends anonymous reports if you say yes when it asks, and it doesn't collect anything before that. A report has errors in these mods and where in their code they happened, whether the game closed properly, the day, how long you played and how fast it ran, your graphics card, processor, memory, system, screen size and frame limit, your KSP version, which of these mods and which well-known others you have and how many more, the settings you changed in these mods, how often their effects showed up, and a rough outline of each flight (world, height, speed, length, number of parts, how it ended). It never has your name, craft, crew or save names, files, the places you fly over, or anything you type. Reports go to batch-ly.com under a random number, and they're deleted after three months or as soon as you press the button that erases yours. The server sees your IP address like any website does, but it isn't saved with the report, and I get weekly totals in that private GitHub list.
 

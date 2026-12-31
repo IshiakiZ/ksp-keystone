@@ -4,8 +4,9 @@ using System.IO;
 using System.Reflection;
 using UnityEngine;
 
-#if !DEV
-[assembly: KSPAssembly("Keystone", 0, 16)]
+// (PUTIN: a development build put into a game's GameData in place of the released one, which the other mods must find by its name)
+#if !DEV || PUTIN
+[assembly: KSPAssembly("Keystone", 0, 17)]
 #endif
 
 namespace Keystone
@@ -32,7 +33,7 @@ namespace Keystone
     /// </summary>
     public static class Kit
     {
-        public const string Version = "0.16.2";
+        public const string Version = "0.17.0";
 
         static readonly List<Mod> mods = new List<Mod>();
 

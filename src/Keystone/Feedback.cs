@@ -63,6 +63,7 @@ namespace Keystone
                 if (previewWanted >= 0) { feedbackPreview = previewWanted == 1; previewWanted = -1; }
                 if (aboutWanted != null) { Feedback.About = aboutWanted; aboutWanted = null; }
                 LettersLayout();
+                ShotsLayout();
                 feedbackNames = Feedback.Names();
                 if (Array.IndexOf(feedbackNames, Feedback.About) < 0) Feedback.About = feedbackNames[feedbackNames.Length - 1];
                 feedbackGitHub = Feedback.GitHubOf(Feedback.About);
@@ -106,6 +107,7 @@ namespace Keystone
                 GUI.SetNextControlName(TypedName + "feedback-steps");
                 Feedback.Steps = GUILayout.TextArea(Feedback.Steps ?? "", Feedback.StepsMost, TypedArea, GUILayout.MinHeight(Tall(Feedback.Steps, 56f)), GUILayout.ExpandWidth(true));
             }
+            ShotsShown();
             GUILayout.Label("Discord, forum name or email <size=11><color=#9a9a9a>(optional)</color></size>", Rich);
             GUI.SetNextControlName(TypedName + "feedback-contact");
             Feedback.Contact = GUILayout.TextField(Feedback.Contact ?? "", Feedback.ContactMost, GUILayout.ExpandWidth(true));
@@ -377,6 +379,7 @@ namespace Keystone
             if ((Contact ?? "").Trim().Length > 0) b.Append("\nContact: ").Append(Contact.Trim());
             if (WithSetup) foreach (string line in setupLines) b.Append('\n').Append(line);
             else b.Append("\n(no setup)");
+            if (Shots.All.Count > 0) b.Append('\n').Append(Shots.All.Count == 1 ? "1 screenshot" : Shots.All.Count + " screenshots").Append(", ").Append(Mathf.Max(1, Shots.Bytes / 1024)).Append(" KB");
             if (Letters.On) b.Append("\nA random code for this message, so the reply can find you");
             return b.ToString();
         }
@@ -458,6 +461,13 @@ namespace Keystone
             if (Back != null) Pair(b.Append(','), "re", Back.Key);
             string about = About, said = (Message ?? "").Trim();
             if (WithSetup) b.Append(",\"setup\":").Append(setupJson);
+            // (what the page shows, and nothing else: see Shots)
+            if (Shots.All.Count > 0)
+            {
+                b.Append(",\"pictures\":[");
+                for (int n = 0; n < Shots.All.Count; n++) b.Append(n > 0 ? ",\"" : "\"").Append(Convert.ToBase64String(Shots.All[n].Jpg)).Append('"');
+                b.Append(']');
+            }
             if (dry) b.Append(",\"dry\":true");
             b.Append('}');
             host.StartCoroutine(Post(b.ToString(), dry, () => { if (key.Length > 0) Letters.Keep(key, about, said); }));
@@ -474,7 +484,7 @@ namespace Keystone
                 ask = new UnityWebRequest(Address, UnityWebRequest.kHttpVerbPOST);
                 ask.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(body)) { contentType = "application/json" };
                 ask.downloadHandler = new DownloadHandlerBuffer();
-                ask.timeout = 20;
+                ask.timeout = body.Length > 60000 ? 120 : 20;      // (screenshots take a while on a slow line)
                 ask.SetRequestHeader("Content-Type", "application/json");
                 // (as Online's asking: which mod, and nothing about the player)
                 ask.SetRequestHeader("User-Agent", "Keystone-KSP-mod/" + Kit.Version);
@@ -504,6 +514,7 @@ namespace Keystone
             string text = ask.downloadHandler != null ? ask.downloadHandler.text : "";
             bool ok = false;
             string error = "";
+            int kept = Shots.All.Count;
             if (!string.IsNullOrEmpty(text))
             {
                 try
@@ -513,6 +524,7 @@ namespace Keystone
                     {
                         ok = said.TryGetValue("ok", out object yes) && "true".Equals(yes as string, StringComparison.OrdinalIgnoreCase);
                         if (said.TryGetValue("error", out object why) && why is string words) error = words;
+                        if (said.TryGetValue("pictures", out object many) && many != null && int.TryParse(many.ToString(), out int n)) kept = n;
                     }
                 }
                 catch (Exception) { }
@@ -526,12 +538,14 @@ namespace Keystone
             if (ok && !Web.Refused(ask))
             {
                 if (dry) { State = "Checked by the inbox; nothing was written."; return; }
+                bool lost = kept < Shots.All.Count;
+                Shots.Clear();
                 sentAt = Time.realtimeSinceStartup;
                 Message = "";
                 Steps = "";
                 Back = null;
                 taken();
-                State = "<color=#9fd89f>Sent, thanks" + (Letters.On ? ", and replies show up in the game" : "") + ".</color>";
+                State = lost ? "<color=#e0a040>Sent, but the screenshots didn't all go through.</color>" : "<color=#9fd89f>Sent, thanks" + (Letters.On ? ", and replies show up in the game" : "") + ".</color>";
                 Kit.Log("Keystone", "feedback sent");
                 return;
             }
@@ -552,13 +566,18 @@ namespace Keystone
                 string[] p = what.Substring(4).Split(new[] { '|' }, 3);
                 About = p[0]; Kind = int.Parse(p[1]); Message = p[2];
             }
+            else if (what == "take") Host.Instance.StartCoroutine(Shots.Take());
+            else if (what == "look") Host.Instance.StartCoroutine(Shots.Look());
+            else if (what.StartsWith("down ")) Host.Instance.PageTo(float.Parse(what.Substring(5)));
+            else if (what.StartsWith("save ")) { for (int n = 0; n < Shots.All.Count; n++) System.IO.File.WriteAllBytes(what.Substring(5) + "_" + n + ".jpg", Shots.All[n].Jpg); }
+            else if (what.StartsWith("pick ")) Shots.Choose(Shots.Picks[int.Parse(what.Substring(5))]);
             else if (what == "send" || what == "check")
             {
                 if (!Address.StartsWith("http://127.0.0.1:")) return "that is the live inbox: nothing sent";
                 sentAt = -999f;
                 Send(Host.Instance, what == "check");
             }
-            return "to " + Address + "; about " + About + ", " + (Message ?? "").Length + " letters written" + (Back != null ? ", going on from \"" + Letters.Short(Back.Words, 40) + "\"" : "")
+            return "to " + Address + "; about " + About + ", " + (Message ?? "").Length + " letters written, " + Shots.All.Count + " screenshots (" + Shots.Bytes + " bytes) of " + Shots.Picks.Count + " shown" + (Back != null ? ", going on from \"" + Letters.Short(Back.Words, 40) + "\"" : "")
                 + "; " + (Sending ? "sending" : State);
         }
 

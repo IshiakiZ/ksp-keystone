@@ -252,7 +252,7 @@ namespace Keystone
 
         void Draw()
         {
-            if (!open || away || Kit.Mods.Count == 0) return;
+            if (!open || away || Shots.Aside || Kit.Mods.Count == 0) return;
             if (HighLogic.LoadedScene == GameScenes.LOADING || HighLogic.LoadedScene == GameScenes.LOADINGBUFFER) return;
             if (HighLogic.Skin != null) GUI.skin = HighLogic.Skin;
             // A key being chosen for one of the keys on a page: the key pressed is for that, and for nothing else.
@@ -1441,6 +1441,7 @@ namespace Keystone
             if (string.IsNullOrEmpty(name) || name == "list") { Instance.Go(null); return "the list"; }
             if (name == "costs") { Instance.Go(CostsPage); return "what each mod costs"; }
             if (name == "updates") { Instance.Go(UpdatesPage); return "the page of updates"; }
+            if (name == "feedback") { Instance.Go(FeedbackPage); return "the feedback page"; }
             if (name == "friends") { Instance.Go(FriendsPage); return "the page of mods that go well with these"; }
             foreach (Listed one in Listing.All)
                 if (string.Equals(one.Name, name, StringComparison.OrdinalIgnoreCase) || string.Equals(one.Id, name, StringComparison.OrdinalIgnoreCase)) { Instance.Go(one); return one.Name; }
